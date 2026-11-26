@@ -52,6 +52,11 @@ public class BedrockPart {
     private float initRotX;
     private float initRotY;
     private float initRotZ;
+    /** 缓存静态绑定旋转四元数（Rz·Ry·Rx），避免每帧调用 Axis.*.rotation 分配 3 个 Quaternionf。 */
+    private float cachedRx = Float.NaN;
+    private float cachedRy;
+    private float cachedRz;
+    private Quaternionf cachedStaticRot;
 
     public BedrockPart(String name) {
         this.name = name;
@@ -68,40 +73,62 @@ public class BedrockPart {
     }
 
     public void render(PoseStack poseStack, ItemDisplayContext transformType, VertexConsumer consumer, int light, int overlay, float red, float green, float blue, float alpha) {
-        int cubePackedLight = light;
-        if (this.illuminated) {
-            cubePackedLight = LightTexture.pack((int)15, (int)15);
+        if (!this.visible || (this.cubes.isEmpty() && this.children.isEmpty())) {
+            return;
         }
-        if (!(!this.visible || this.cubes.isEmpty() && this.children.isEmpty())) {
-            poseStack.pushPose();
-            this.translateAndRotateAndScale(poseStack);
+        int cubePackedLight = this.illuminated ? LightTexture.pack(15, 15) : light;
+        poseStack.pushPose();
+        this.translateAndRotateAndScale(poseStack);
+        if (!this.cubes.isEmpty()) {
             this.compile(poseStack.last(), consumer, cubePackedLight, overlay, red, green, blue, alpha);
-            for (BedrockPart part : this.children) {
-                part.render(poseStack, transformType, consumer, cubePackedLight, overlay, red, green, blue, alpha);
-            }
-            poseStack.popPose();
         }
+        for (int i = 0, n = this.children.size(); i < n; i++) {
+            this.children.get(i).render(poseStack, transformType, consumer, cubePackedLight, overlay, red, green, blue, alpha);
+        }
+        poseStack.popPose();
     }
 
     public void translateAndRotateAndScale(PoseStack poseStack) {
-        poseStack.translate(this.offsetX, this.offsetY, this.offsetZ);
-        poseStack.translate(this.x / 16.0f, this.y / 16.0f, this.z / 16.0f);
-        if (this.zRot != 0.0f) {
-            poseStack.mulPose(Axis.ZP.rotation(this.zRot));
+        float tx = this.offsetX + this.x * 0.0625f;
+        float ty = this.offsetY + this.y * 0.0625f;
+        float tz = this.offsetZ + this.z * 0.0625f;
+        if (tx != 0.0f || ty != 0.0f || tz != 0.0f) {
+            poseStack.translate(tx, ty, tz);
         }
-        if (this.yRot != 0.0f) {
-            poseStack.mulPose(Axis.YP.rotation(this.yRot));
+        if (this.zRot != 0.0f || this.yRot != 0.0f || this.xRot != 0.0f) {
+            if (this.cachedStaticRot == null || this.cachedRx != this.xRot || this.cachedRy != this.yRot || this.cachedRz != this.zRot) {
+                if (this.cachedStaticRot == null) {
+                    this.cachedStaticRot = new Quaternionf();
+                } else {
+                    this.cachedStaticRot.identity();
+                }
+                if (this.zRot != 0.0f) {
+                    this.cachedStaticRot.rotateZ(this.zRot);
+                }
+                if (this.yRot != 0.0f) {
+                    this.cachedStaticRot.rotateY(this.yRot);
+                }
+                if (this.xRot != 0.0f) {
+                    this.cachedStaticRot.rotateX(this.xRot);
+                }
+                this.cachedRx = this.xRot;
+                this.cachedRy = this.yRot;
+                this.cachedRz = this.zRot;
+            }
+            poseStack.mulPose(this.cachedStaticRot);
         }
-        if (this.xRot != 0.0f) {
-            poseStack.mulPose(Axis.XP.rotation(this.xRot));
+        Quaternionf aq = this.additionalQuaternion;
+        if (aq.x != 0.0f || aq.y != 0.0f || aq.z != 0.0f || aq.w != 1.0f) {
+            poseStack.mulPose(aq);
         }
-        poseStack.mulPose(this.additionalQuaternion);
-        poseStack.scale(this.xScale, this.yScale, this.zScale);
+        if (this.xScale != 1.0f || this.yScale != 1.0f || this.zScale != 1.0f) {
+            poseStack.scale(this.xScale, this.yScale, this.zScale);
+        }
     }
 
     public void compile(PoseStack.Pose pose, VertexConsumer consumer, int light, int overlay, float red, float green, float blue, float alpha) {
-        for (BedrockCube bedrockCube : this.cubes) {
-            bedrockCube.compile(pose, consumer, light, overlay, red, green, blue, alpha);
+        for (int i = 0, n = this.cubes.size(); i < n; i++) {
+            this.cubes.get(i).compile(pose, consumer, light, overlay, red, green, blue, alpha);
         }
     }
 

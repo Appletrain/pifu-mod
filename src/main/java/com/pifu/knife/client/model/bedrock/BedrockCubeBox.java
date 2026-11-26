@@ -1,36 +1,12 @@
-/*
- * Decompiled with CFR 0.152.
- * 
- * Could not load the following classes:
- *  com.mojang.blaze3d.vertex.PoseStack$Pose
- *  com.mojang.blaze3d.vertex.VertexConsumer
- *  net.minecraft.core.Direction
- *  org.joml.Matrix3f
- *  org.joml.Matrix3fc
- *  org.joml.Matrix4f
- *  org.joml.Matrix4fc
- *  org.joml.Vector3f
- *  org.joml.Vector3fc
- *  org.joml.Vector4f
- */
 package com.pifu.knife.client.model.bedrock;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.pifu.knife.client.model.bedrock.BedrockCube;
-import com.pifu.knife.client.model.bedrock.BedrockPolygon;
-import com.pifu.knife.client.model.bedrock.BedrockVertex;
 import net.minecraft.core.Direction;
 import org.joml.Matrix3f;
-import org.joml.Matrix3fc;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
-import org.joml.Vector4f;
 
-public class BedrockCubeBox
-implements BedrockCube {
+public class BedrockCubeBox implements BedrockCube {
     public final float minX;
     public final float minY;
     public final float minZ;
@@ -39,7 +15,9 @@ implements BedrockCube {
     public final float maxZ;
     private final BedrockPolygon[] polygons;
 
-    public BedrockCubeBox(float texOffX, float texOffY, float x, float y, float z, float width, float height, float depth, float delta, boolean mirror, float texWidth, float texHeight) {
+    public BedrockCubeBox(float texOffX, float texOffY, float x, float y, float z,
+                          float width, float height, float depth, float delta, boolean mirror,
+                          float texWidth, float texHeight) {
         this.minX = x;
         this.minY = y;
         this.minZ = z;
@@ -89,23 +67,30 @@ implements BedrockCube {
         this.polygons[5] = new BedrockPolygon(new BedrockVertex[]{vertex5, vertex6, vertex7, vertex8}, p4, p6, p5, p7, texWidth, texHeight, mirror, Direction.SOUTH);
     }
 
+    /** 加载期将静态旋转方块的顶点与法线预烘焙进父骨局部坐标系。 */
+    public void transformLocal(Matrix4f pose, Matrix3f normalMat) {
+        for (int i = 0; i < this.polygons.length; i++) {
+            this.polygons[i] = this.polygons[i].transformed(pose, normalMat);
+        }
+    }
+
     @Override
-    public void compile(PoseStack.Pose pose, VertexConsumer consumer, int light, int overlay, float red, float green, float blue, float alpha) {
-        Matrix4f matrix4f = pose.pose();
-        Matrix3f matrix3f = pose.normal();
+    public void compile(PoseStack.Pose pose, VertexConsumer consumer, int light, int overlay,
+                        float red, float green, float blue, float alpha) {
+        Matrix4f m = pose.pose();
+        Matrix3f nm = pose.normal();
+        float nm00 = nm.m00(), nm10 = nm.m10(), nm20 = nm.m20();
+        float nm01 = nm.m01(), nm11 = nm.m11(), nm21 = nm.m21();
+        float nm02 = nm.m02(), nm12 = nm.m12(), nm22 = nm.m22();
         for (BedrockPolygon polygon : this.polygons) {
-            Vector3f vector3f = new Vector3f((Vector3fc)polygon.normal);
-            vector3f.mul((Matrix3fc)matrix3f);
-            float nx = vector3f.x();
-            float ny = vector3f.y();
-            float nz = vector3f.z();
+            float px = polygon.nx;
+            float py = polygon.ny;
+            float pz = polygon.nz;
+            float nx = nm00 * px + nm10 * py + nm20 * pz;
+            float ny = nm01 * px + nm11 * py + nm21 * pz;
+            float nz = nm02 * px + nm12 * py + nm22 * pz;
             for (BedrockVertex vertex : polygon.vertices) {
-                float x = vertex.pos.x() / 16.0f;
-                float y = vertex.pos.y() / 16.0f;
-                float z = vertex.pos.z() / 16.0f;
-                Vector4f vector4f = new Vector4f(x, y, z, 1.0f);
-                vector4f.mul((Matrix4fc)matrix4f);
-                consumer.addVertex(vector4f.x(), vector4f.y(), vector4f.z())
+                consumer.addVertex(m, vertex.x, vertex.y, vertex.z)
                         .setColor(red, green, blue, alpha)
                         .setUv(vertex.u, vertex.v)
                         .setOverlay(overlay)
@@ -115,4 +100,3 @@ implements BedrockCube {
         }
     }
 }
-

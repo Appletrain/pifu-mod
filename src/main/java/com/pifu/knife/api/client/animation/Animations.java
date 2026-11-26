@@ -12,7 +12,6 @@
 package com.pifu.knife.api.client.animation;
 
 import com.pifu.knife.api.client.animation.AnimationChannelContent;
-import com.pifu.knife.api.client.animation.AnimationController;
 import com.pifu.knife.api.client.animation.AnimationListener;
 import com.pifu.knife.api.client.animation.AnimationListenerSupplier;
 import com.pifu.knife.api.client.animation.AnimationSoundChannelContent;
@@ -38,10 +37,6 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 public class Animations {
-    public static AnimationController createControllerFromBedrock(BedrockAnimationFile animationFile, AnimationListenerSupplier supplier) {
-        return new AnimationController(Animations.createAnimationFromBedrock(animationFile), supplier);
-    }
-
     public static List<ObjectAnimation> createAnimationFromBedrock(BedrockAnimationFile animationFile) {
         ArrayList<ObjectAnimation> result = new ArrayList<ObjectAnimation>();
         for (Map.Entry<String, BedrockAnimation> animationEntry : animationFile.getAnimations().entrySet()) {

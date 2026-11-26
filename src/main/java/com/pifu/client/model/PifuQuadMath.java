@@ -80,6 +80,99 @@ public final class PifuQuadMath {
         };
     }
 
+    /** 预计算的 3×3 Euler 旋转矩阵（R = Rz·Ry·Rx），供单个元素的全部 6 个面复用，避免每面重复计算 36 次三角函数。 */
+    public static final class RotationMatrix {
+        public final boolean identity;
+        private final double m00, m01, m02;
+        private final double m10, m11, m12;
+        private final double m20, m21, m22;
+
+        private RotationMatrix(boolean identity,
+                               double m00, double m01, double m02,
+                               double m10, double m11, double m12,
+                               double m20, double m21, double m22) {
+            this.identity = identity;
+            this.m00 = m00; this.m01 = m01; this.m02 = m02;
+            this.m10 = m10; this.m11 = m11; this.m12 = m12;
+            this.m20 = m20; this.m21 = m21; this.m22 = m22;
+        }
+
+        public static RotationMatrix of(float[] rotation) {
+            if (rotation[0] == 0.0F && rotation[1] == 0.0F && rotation[2] == 0.0F) {
+                return IDENTITY;
+            }
+            double rx = Math.toRadians(rotation[0]);
+            double ry = Math.toRadians(rotation[1]);
+            double rz = Math.toRadians(rotation[2]);
+            double cx = Math.cos(rx), sx = Math.sin(rx);
+            double cy = Math.cos(ry), sy = Math.sin(ry);
+            double cz = Math.cos(rz), sz = Math.sin(rz);
+            // Matches rotate(): Rx then Ry then Rz:
+            // y1 = y*cx - z*sx,  z1 = y*sx + z*cx
+            // x2 = x*cy + z1*sy = x*cy + y*(sx*sy) + z*(cx*sy)
+            // z2 = -x*sy + z1*cy = -x*sy + y*(sx*cy) + z*(cx*cy)
+            // x3 = x2*cz - y1*sz = x*(cy*cz) + y*(sx*sy*cz - cx*sz) + z*(cx*sy*cz + sx*sz)
+            // y3 = x2*sz + y1*cz = x*(cy*sz) + y*(sx*sy*sz + cx*cz) + z*(cx*sy*sz - sx*cz)
+            return new RotationMatrix(
+                    false,
+                    cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz,
+                    cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz,
+                    -sy,     sx * cy,                cx * cy
+            );
+        }
+
+        public static final RotationMatrix IDENTITY = new RotationMatrix(
+                true, 1, 0, 0, 0, 1, 0, 0, 0, 1);
+
+        public float[] apply(float[] point, float[] origin) {
+            if (identity) {
+                return new float[]{point[0], point[1], point[2]};
+            }
+            double x = point[0] - origin[0];
+            double y = point[1] - origin[1];
+            double z = point[2] - origin[2];
+            return new float[]{
+                    (float) (m00 * x + m01 * y + m02 * z) + origin[0],
+                    (float) (m10 * x + m11 * y + m12 * z) + origin[1],
+                    (float) (m20 * x + m21 * y + m22 * z) + origin[2]
+            };
+        }
+
+        public float[] applyDirection(float[] dir) {
+            if (identity) {
+                return new float[]{dir[0], dir[1], dir[2]};
+            }
+            double x = dir[0], y = dir[1], z = dir[2];
+            return new float[]{
+                    (float) (m00 * x + m01 * y + m02 * z),
+                    (float) (m10 * x + m11 * y + m12 * z),
+                    (float) (m20 * x + m21 * y + m22 * z)
+            };
+        }
+    }
+
+    /** 复用预计算旋转矩阵生成单面四角，同时将是否交换过角 1/3 写入 {@code swappedOut[0]}。 */
+    public static float[][] quad(int face, float[] low, float[] high, RotationMatrix matrix, float[] origin,
+                                 boolean[] swappedOut) {
+        float[][] corners = corners(face, low, high);
+        if (!matrix.identity) {
+            for (int index = 0; index < 4; index++) {
+                corners[index] = matrix.apply(corners[index], origin);
+            }
+        }
+        float[] expected = matrix.applyDirection(faceDirection(face));
+        boolean swapped = dot(normal(corners), expected) < 0.0F;
+        if (swapped) {
+            float[] tmp = corners[1];
+            corners[1] = corners[3];
+            corners[3] = tmp;
+        }
+        if (swappedOut != null && swappedOut.length > 0) {
+            swappedOut[0] = swapped;
+        }
+        return corners;
+    }
+
     /** 把点按 Euler（度）绕 origin 旋转：R = Rz·Ry·Rx（与 Minecraft/Blockbench 的 rotationXYZ 一致）。 */
     public static float[] rotate(float[] point, float[] rotation, float[] origin) {
         double x = point[0] - origin[0];

@@ -38,10 +38,17 @@ public class McsKnifeModel extends BedrockAnimatedModel {
     private final List<BedrockPart> fixedPath;
     private final List<BedrockPart> groundPath;
     private final List<BedrockPart> idleViewPath;
+    private final Matrix4f idleViewInverse;
+    private final HandRenderer rightHandRenderer;
+    private final HandRenderer leftHandRenderer;
+    private final BedrockPart[] thirdPersonHiddenParts;
+    private final boolean[] thirdPersonSavedVisible;
+    private boolean thirdPersonHiddenActive;
+    private final Quaternionf blendScratch = new Quaternionf();
 
     private boolean renderHand;
 
-    /** 全骨扁平表（前序，稳定顺序）：`getShouldRender()` 只给顶层 3 根，混合要拿到全部 51 根。 */
+    /** 全骨扁平表（前序，稳定顺序）：静态方块已预烘焙，只包含真实骨骼节点。 */
     private List<BedrockPart> allParts;
 
     private List<BedrockPart> allParts() {
@@ -68,8 +75,51 @@ public class McsKnifeModel extends BedrockAnimatedModel {
         this.fixedPath = this.getPath(this.modelMap.get(NODE_FIXED));
         this.groundPath = this.getPath(this.modelMap.get(NODE_GROUND));
         this.idleViewPath = this.getPath(this.modelMap.get(NODE_IDLE_VIEW));
-        this.setFunctionalRenderer(NODE_RIGHT_HAND, part -> new HandRenderer(this, HumanoidArm.RIGHT));
-        this.setFunctionalRenderer(NODE_LEFT_HAND, part -> new HandRenderer(this, HumanoidArm.LEFT));
+        this.idleViewInverse = computeInversePathMatrix(this.idleViewPath);
+        this.rightHandRenderer = new HandRenderer(this, HumanoidArm.RIGHT);
+        this.leftHandRenderer = new HandRenderer(this, HumanoidArm.LEFT);
+        this.setFunctionalRenderer(NODE_RIGHT_HAND, part -> this.rightHandRenderer);
+        this.setFunctionalRenderer(NODE_LEFT_HAND, part -> this.leftHandRenderer);
+
+        List<BedrockPart> hidden = new java.util.ArrayList<>(THIRD_PERSON_HIDDEN_NODES.size());
+        for (String name : THIRD_PERSON_HIDDEN_NODES) {
+            BedrockPart part = this.getNode(name);
+            if (part != null) {
+                hidden.add(part);
+            }
+        }
+        this.thirdPersonHiddenParts = hidden.toArray(new BedrockPart[0]);
+        this.thirdPersonSavedVisible = new boolean[this.thirdPersonHiddenParts.length];
+    }
+
+    /** 构造期预计算的 {@code idle_view} 路径逆矩阵（常量，零每帧矩阵与四元数分配）。 */
+    public Matrix4f idleViewInverse() {
+        return this.idleViewInverse;
+    }
+
+    private static Matrix4f computeInversePathMatrix(List<BedrockPart> nodePath) {
+        Matrix4f matrix = new Matrix4f();
+        if (nodePath == null) {
+            return matrix;
+        }
+        for (int i = nodePath.size() - 1; i >= 0; --i) {
+            BedrockPart part = nodePath.get(i);
+            if (part.xRot != 0.0f) {
+                matrix.rotateX(part.xRot);
+            }
+            if (part.yRot != 0.0f) {
+                matrix.rotateY(part.yRot);
+            }
+            if (part.zRot != 0.0f) {
+                matrix.rotateZ(part.zRot);
+            }
+            if (part.getParent() != null) {
+                matrix.translate(-part.x * 0.0625f, -part.y * 0.0625f, -part.z * 0.0625f);
+            } else {
+                matrix.translate(-part.x * 0.0625f, 1.5f - part.y * 0.0625f, -part.z * 0.0625f);
+            }
+        }
+        return matrix;
     }
 
     public List<BedrockPart> pathFor(ItemDisplayContext context) {
@@ -107,30 +157,26 @@ public class McsKnifeModel extends BedrockAnimatedModel {
     public static final List<String> THIRD_PERSON_HIDDEN_NODES = List.of(
             "hdg_illuminated", "sw_lite_illuminated", "sparks", "right", "left", "camera");
 
-    private final java.util.Map<BedrockPart, Boolean> thirdPersonHidden = new java.util.IdentityHashMap<>();
-
     public void hideBonesForThirdPerson() {
-        if (!this.thirdPersonHidden.isEmpty()) {
+        if (this.thirdPersonHiddenActive || this.thirdPersonHiddenParts.length == 0) {
             return;
         }
-        for (String name : THIRD_PERSON_HIDDEN_NODES) {
-            BedrockPart part = this.getNode(name);
-            if (part == null || !part.visible) {
-                continue;
-            }
-            this.thirdPersonHidden.put(part, Boolean.TRUE);
+        this.thirdPersonHiddenActive = true;
+        for (int i = 0; i < this.thirdPersonHiddenParts.length; i++) {
+            BedrockPart part = this.thirdPersonHiddenParts[i];
+            this.thirdPersonSavedVisible[i] = part.visible;
             part.visible = false;
         }
     }
 
     public void restoreThirdPersonBones() {
-        if (this.thirdPersonHidden.isEmpty()) {
+        if (!this.thirdPersonHiddenActive) {
             return;
         }
-        for (BedrockPart part : this.thirdPersonHidden.keySet()) {
-            part.visible = true;
+        this.thirdPersonHiddenActive = false;
+        for (int i = 0; i < this.thirdPersonHiddenParts.length; i++) {
+            this.thirdPersonHiddenParts[i].visible = this.thirdPersonSavedVisible[i];
         }
-        this.thirdPersonHidden.clear();
     }
 
     /**
@@ -223,7 +269,7 @@ public class McsKnifeModel extends BedrockAnimatedModel {
         if (t >= 1.0f) {
             return;
         }
-        Quaternionf blended = new Quaternionf();
+        Quaternionf blended = this.blendScratch;
         for (int i = 0; i < parts.size(); i++) {
             BedrockPart part = parts.get(i);
             int o = i * 10;
@@ -239,14 +285,20 @@ public class McsKnifeModel extends BedrockAnimatedModel {
         }
     }
 
-    /** 第一人称时按手部占位骨的位置画玩家自己的手臂（TaCZ LeftHandRender/RightHandRender 同构）。 */
+    /** 第一人称时按手部占位骨的位置画玩家自己的手臂（零每帧对象分配，且不再触发全局无参 endBatch）。 */
     private static final class HandRenderer implements IFunctionalRenderer {
+        private static final Quaternionf ZP_180 = Axis.ZP.rotationDegrees(180.0f);
         private final McsKnifeModel model;
         private final HumanoidArm arm;
+        private final Matrix3f savedNormal = new Matrix3f();
+        private final Matrix4f savedPose = new Matrix4f();
+        private final PoseStack armPose = new PoseStack();
+        private final IFunctionalRenderer deferred;
 
         private HandRenderer(McsKnifeModel model, HumanoidArm arm) {
             this.model = model;
             this.arm = arm;
+            this.deferred = this::renderDeferred;
         }
 
         @Override
@@ -254,26 +306,28 @@ public class McsKnifeModel extends BedrockAnimatedModel {
             if (!context.firstPerson() || !this.model.renderHand) {
                 return;
             }
-            poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
-            Matrix3f normal = new Matrix3f(poseStack.last().normal());
-            Matrix4f pose = new Matrix4f(poseStack.last().pose());
-            this.model.delegateRender((ignored, ignoredBuffer, ignoredContext, armLight, ignoredOverlay) -> {
-                Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft.player == null) {
-                    return;
+            poseStack.mulPose(ZP_180);
+            this.savedNormal.set(poseStack.last().normal());
+            this.savedPose.set(poseStack.last().pose());
+            this.model.delegateRender(this.deferred);
+        }
+
+        private void renderDeferred(PoseStack ignored, VertexConsumer ignoredBuffer, ItemDisplayContext ignoredContext,
+                                    int armLight, int ignoredOverlay) {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player == null) {
+                return;
+            }
+            this.armPose.setIdentity();
+            this.armPose.last().normal().set(this.savedNormal);
+            this.armPose.last().pose().set(this.savedPose);
+            if (minecraft.getEntityRenderDispatcher().getRenderer(minecraft.player) instanceof PlayerRenderer renderer) {
+                if (this.arm == HumanoidArm.RIGHT) {
+                    renderer.renderRightHand(this.armPose, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
+                } else {
+                    renderer.renderLeftHand(this.armPose, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
                 }
-                PoseStack copy = new PoseStack();
-                copy.last().normal().mul(normal);
-                copy.last().pose().mul(pose);
-                if (minecraft.getEntityRenderDispatcher().getRenderer(minecraft.player) instanceof PlayerRenderer renderer) {
-                    if (this.arm == HumanoidArm.RIGHT) {
-                        renderer.renderRightHand(copy, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
-                    } else {
-                        renderer.renderLeftHand(copy, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
-                    }
-                }
-                minecraft.renderBuffers().bufferSource().endBatch();
-            });
+            }
         }
     }
 }

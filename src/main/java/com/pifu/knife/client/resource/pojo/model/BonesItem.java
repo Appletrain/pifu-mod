@@ -29,6 +29,11 @@ public class BonesItem {
         return this.cubes;
     }
 
+    /** 模型烘焙完成后释放原始 Gson 方块树，降低客户端常驻堆内存。 */
+    public void clearCubes() {
+        this.cubes = null;
+    }
+
     public String getName() {
         return this.name;
     }

@@ -1,14 +1,10 @@
-/*
- * Decompiled with CFR 0.152.
- */
 package com.pifu.knife.api.client.animation.interpolator;
 
 import com.pifu.knife.api.client.animation.AnimationChannelContent;
-import com.pifu.knife.api.client.animation.interpolator.Interpolator;
 
-public class Linear
-implements Interpolator {
+public class Linear implements Interpolator {
     private AnimationChannelContent content;
+    private final float[] out = new float[3];
 
     @Override
     public void compile(AnimationChannelContent content) {
@@ -17,25 +13,26 @@ implements Interpolator {
 
     @Override
     public float[] interpolate(int indexFrom, int indexTo, float alpha) {
-        int offset = this.content.values[indexFrom].length == 6 ? 3 : 0;
-        float[] result = new float[3];
-        for (int i = 0; i < 3; ++i) {
-            result[i] = indexFrom == indexTo ? this.content.values[indexFrom][i + offset] : this.content.values[indexFrom][i + offset] * (1.0f - alpha) + this.content.values[indexTo][i] * alpha;
+        float[] fromArr = this.content.values[indexFrom];
+        int offset = fromArr.length == 6 ? 3 : 0;
+        if (indexFrom == indexTo) {
+            this.out[0] = fromArr[offset];
+            this.out[1] = fromArr[1 + offset];
+            this.out[2] = fromArr[2 + offset];
+        } else {
+            float[] toArr = this.content.values[indexTo];
+            float inv = 1.0f - alpha;
+            this.out[0] = fromArr[offset] * inv + toArr[0] * alpha;
+            this.out[1] = fromArr[1 + offset] * inv + toArr[1] * alpha;
+            this.out[2] = fromArr[2 + offset] * inv + toArr[2] * alpha;
         }
-        return result;
+        return this.out;
     }
 
     @Override
     public Linear clone() {
-        try {
-            Linear linear = (Linear)super.clone();
-            linear.content = this.content;
-            return linear;
-        }
-        catch (CloneNotSupportedException e) {
-            e.printStackTrace();
-            throw new RuntimeException(e);
-        }
+        Linear copy = new Linear();
+        copy.content = this.content;
+        return copy;
     }
 }
-

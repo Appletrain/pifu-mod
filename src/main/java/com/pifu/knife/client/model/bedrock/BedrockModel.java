@@ -38,12 +38,14 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 
 public class BedrockModel {
     public static BedrockModel dummyModel = new BedrockModel();
     protected final HashMap<String, ModelRendererWrapper> modelMap = new HashMap();
     protected final HashMap<String, BonesItem> indexBones = new HashMap();
-    protected final List<BedrockPart> shouldRender = new LinkedList<BedrockPart>();
+    protected final List<BedrockPart> shouldRender = new ArrayList<BedrockPart>();
     protected List<IFunctionalRenderer> delegateRenderers = new ArrayList<IFunctionalRenderer>();
     protected Vec3 offset = null;
     protected Vec2 size = null;
@@ -58,6 +60,28 @@ public class BedrockModel {
         for (ModelRendererWrapper rendererWrapper : this.modelMap.values()) {
             if (rendererWrapper.getModelRenderer().name == null || !rendererWrapper.getModelRenderer().name.endsWith("_illuminated")) continue;
             rendererWrapper.getModelRenderer().illuminated = true;
+        }
+        // 释放原始 Gson POJO 立方体树，仅保留顶层根骨的 BonesItem（仅用于 ModelTranslateListener / ConstraintObject 读 pivot）
+        this.releaseBonePojos();
+    }
+
+    private void releaseBonePojos() {
+        java.util.Set<String> rootNames = new java.util.HashSet<>();
+        for (BedrockPart root : this.shouldRender) {
+            if (root.name != null) {
+                rootNames.add(root.name);
+            }
+        }
+        var it = this.indexBones.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            BonesItem bone = entry.getValue();
+            if (bone != null) {
+                bone.clearCubes();
+            }
+            if (!rootNames.contains(entry.getKey())) {
+                it.remove();
+            }
         }
     }
 
@@ -115,6 +139,8 @@ public class BedrockModel {
                 model.parent = null;
             }
             if (bones.getCubes() == null) continue;
+            Matrix4f localPose = new Matrix4f();
+            Matrix3f localNormal = new Matrix3f();
             for (CubesItem cube : bones.getCubes()) {
                 List<Float> uv = cube.getUv();
                 FaceUVsItem faceUv = cube.getFaceUv();
@@ -127,18 +153,33 @@ public class BedrockModel {
                         model.cubes.add(new BedrockCubeBox(uv.get(0).floatValue(), uv.get(1).floatValue(), this.convertOrigin(bones, cube, 0), this.convertOrigin(bones, cube, 1), this.convertOrigin(bones, cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, mirror, texWidth, texHeight));
                         continue;
                     }
-                    model.cubes.add(new BedrockCubePerFace(this.convertOrigin(bones, cube, 0), this.convertOrigin(bones, cube, 1), this.convertOrigin(bones, cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, texWidth, texHeight, faceUv));
+                    BedrockCubePerFace perFace = new BedrockCubePerFace(this.convertOrigin(bones, cube, 0), this.convertOrigin(bones, cube, 1), this.convertOrigin(bones, cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, texWidth, texHeight, faceUv);
+                    if (!perFace.isEmpty()) {
+                        model.cubes.add(perFace);
+                    }
                     continue;
                 }
-                BedrockPart cubeRenderer = new BedrockPart(null);
-                cubeRenderer.setPos(this.convertPivot(bones, cube, 0), this.convertPivot(bones, cube, 1), this.convertPivot(bones, cube, 2));
-                this.setRotationAngle(cubeRenderer, this.convertRotation(cubeRotation.get(0).floatValue()), this.convertRotation(cubeRotation.get(1).floatValue()), this.convertRotation(cubeRotation.get(2).floatValue()));
+                // 静态旋转方块预烘焙进父骨：永不参与动画，直接把顶点与法线变换到父骨局部坐标并合入 model.cubes，
+                // 消除数百个静态子 BedrockPart 的压栈/出栈与四元数乘法开销。
+                float px = this.convertPivot(bones, cube, 0) * 0.0625f;
+                float py = this.convertPivot(bones, cube, 1) * 0.0625f;
+                float pz = this.convertPivot(bones, cube, 2) * 0.0625f;
+                float rx = this.convertRotation(cubeRotation.get(0).floatValue());
+                float ry = this.convertRotation(cubeRotation.get(1).floatValue());
+                float rz = this.convertRotation(cubeRotation.get(2).floatValue());
+                localPose.translation(px, py, pz).rotateZ(rz).rotateY(ry).rotateX(rx);
+                localNormal.identity().rotateZ(rz).rotateY(ry).rotateX(rx);
                 if (faceUv == null) {
-                    cubeRenderer.cubes.add(new BedrockCubeBox(uv.get(0).floatValue(), uv.get(1).floatValue(), this.convertOrigin(cube, 0), this.convertOrigin(cube, 1), this.convertOrigin(cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, mirror, texWidth, texHeight));
+                    BedrockCubeBox box = new BedrockCubeBox(uv.get(0).floatValue(), uv.get(1).floatValue(), this.convertOrigin(cube, 0), this.convertOrigin(cube, 1), this.convertOrigin(cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, mirror, texWidth, texHeight);
+                    box.transformLocal(localPose, localNormal);
+                    model.cubes.add(box);
                 } else {
-                    cubeRenderer.cubes.add(new BedrockCubePerFace(this.convertOrigin(cube, 0), this.convertOrigin(cube, 1), this.convertOrigin(cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, texWidth, texHeight, faceUv));
+                    BedrockCubePerFace perFace = new BedrockCubePerFace(this.convertOrigin(cube, 0), this.convertOrigin(cube, 1), this.convertOrigin(cube, 2), size.get(0).floatValue(), size.get(1).floatValue(), size.get(2).floatValue(), inflate, texWidth, texHeight, faceUv);
+                    if (!perFace.isEmpty()) {
+                        perFace.transformLocal(localPose, localNormal);
+                        model.cubes.add(perFace);
+                    }
                 }
-                model.addChild(cubeRenderer);
             }
         }
     }
@@ -249,15 +290,17 @@ public class BedrockModel {
         MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
         VertexConsumer builder = bufferSource.getBuffer(renderType);
         matrixStack.pushPose();
-        for (BedrockPart model : this.shouldRender) {
-            model.render(matrixStack, transformType, builder, light, overlay, red, green, blue, alpha);
+        for (int i = 0, n = this.shouldRender.size(); i < n; i++) {
+            this.shouldRender.get(i).render(matrixStack, transformType, builder, light, overlay, red, green, blue, alpha);
         }
         matrixStack.popPose();
-        bufferSource.endBatch(renderType);
-        for (IFunctionalRenderer renderer : this.delegateRenderers) {
-            renderer.render(matrixStack, builder, transformType, light, overlay);
+        if (!this.delegateRenderers.isEmpty()) {
+            bufferSource.endBatch(renderType);
+            for (int i = 0, n = this.delegateRenderers.size(); i < n; i++) {
+                this.delegateRenderers.get(i).render(matrixStack, builder, transformType, light, overlay);
+            }
+            this.delegateRenderers.clear();
         }
-        this.delegateRenderers = new ArrayList<IFunctionalRenderer>();
     }
 
     protected List<BedrockPart> getPath(ModelRendererWrapper rendererWrapper) {

@@ -66,6 +66,77 @@ public class MathUtil {
         quaternion.set((float)(cy * cp * sr - sy * sp * cr), (float)(sy * cp * sr + cy * sp * cr), (float)(sy * cp * cr - cy * sp * sr), (float)(cy * cp * cr + sy * sp * sr));
     }
 
+    public static void toQuaternion(float pitch, float yaw, float roll, float[] out) {
+        double cy = Math.cos((double)roll * 0.5);
+        double sy = Math.sin((double)roll * 0.5);
+        double cp = Math.cos((double)yaw * 0.5);
+        double sp = Math.sin((double)yaw * 0.5);
+        double cr = Math.cos((double)pitch * 0.5);
+        double sr = Math.sin((double)pitch * 0.5);
+        out[0] = (float)(cy * cp * sr - sy * sp * cr);
+        out[1] = (float)(sy * cp * sr + cy * sp * cr);
+        out[2] = (float)(sy * cp * cr - cy * sp * sr);
+        out[3] = (float)(cy * cp * cr + sy * sp * sr);
+    }
+
+    public static void toEulerAngles(Quaternionf q, float[] angles) {
+        double sinrCosp = 2.0f * (q.w() * q.x() + q.y() * q.z());
+        double cosrCosp = 1.0f - 2.0f * (q.x() * q.x() + q.y() * q.y());
+        angles[0] = (float)Math.atan2(sinrCosp, cosrCosp);
+        double sinp = 2.0f * (q.w() * q.y() - q.x() * q.z());
+        angles[1] = Math.abs(sinp) >= 1.0 ? (float)MathUtil.copySign(1.5707963267948966, sinp) : (float)Math.asin(sinp);
+        double sinyCosp = 2.0f * (q.w() * q.z() + q.y() * q.x());
+        double cosyCosp = 1.0f - 2.0f * (q.y() * q.y() + q.z() * q.z());
+        angles[2] = (float)Math.atan2(sinyCosp, cosyCosp);
+    }
+
+    public static void toEulerAngles(float[] q, float[] angles) {
+        double sinrCosp = 2.0f * (q[3] * q[0] + q[1] * q[2]);
+        double cosrCosp = 1.0f - 2.0f * (q[0] * q[0] + q[1] * q[1]);
+        angles[0] = (float)Math.atan2(sinrCosp, cosrCosp);
+        double sinp = 2.0f * (q[3] * q[1] - q[2] * q[0]);
+        angles[1] = Math.abs(sinp) >= 1.0 ? (float)MathUtil.copySign(1.5707963267948966, sinp) : (float)Math.asin(sinp);
+        double sinyCosp = 2.0f * (q[3] * q[2] + q[1] * q[0]);
+        double cosyCosp = 1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2]);
+        angles[2] = (float)Math.atan2(sinyCosp, cosyCosp);
+    }
+
+    public static void slerp(float[] from, float[] to, float alpha, float[] out) {
+        float ax = from[0], ay = from[1], az = from[2], aw = from[3];
+        float bx = to[0], by = to[1], bz = to[2], bw = to[3];
+        float dot = ax * bx + ay * by + az * bz + aw * bw;
+        if (dot < 0.0f) {
+            bx = -bx; by = -by; bz = -bz; bw = -bw;
+            dot = -dot;
+        }
+        float s0, s1;
+        if (1.0 - (double)dot > 1.0E-6) {
+            double omega = Math.acos(dot);
+            double invSinOmega = 1.0 / Math.sin(omega);
+            s0 = (float)(Math.sin((1.0 - (double)alpha) * omega) * invSinOmega);
+            s1 = (float)(Math.sin((double)alpha * omega) * invSinOmega);
+        } else {
+            s0 = 1.0f - alpha;
+            s1 = alpha;
+        }
+        out[0] = s0 * ax + s1 * bx;
+        out[1] = s0 * ay + s1 * by;
+        out[2] = s0 * az + s1 * bz;
+        out[3] = s0 * aw + s1 * bw;
+    }
+
+    public static float splineCurve(float y0, float y1, float y2, float y3, float alpha) {
+        float v0 = (y2 - y0) * 0.5f;
+        float v1 = (y3 - y1) * 0.5f;
+        float t2 = alpha * alpha;
+        float t3 = alpha * t2;
+        float h1 = 2.0f * t3 - 3.0f * t2 + 1.0f;
+        float h2 = -2.0f * t3 + 3.0f * t2;
+        float h3 = t3 - 2.0f * t2 + alpha;
+        float h4 = t3 - t2;
+        return h1 * y1 + h2 * y2 + h3 * v0 + h4 * v1;
+    }
+
     public static float[] toEulerAngles(Quaternionf q) {
         float[] angles = new float[3];
         double sinrCosp = 2.0f * (q.w() * q.x() + q.y() * q.z());

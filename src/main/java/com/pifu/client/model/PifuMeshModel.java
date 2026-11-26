@@ -60,9 +60,11 @@ public final class PifuMeshModel implements BakedModel {
 
     private static List<BakedQuad> build(Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter) {
         List<BakedQuad> quads = new ArrayList<>();
+        boolean[] swappedFlag = new boolean[1];
         for (Element element : mesh.elements()) {
+            PifuQuadMath.RotationMatrix rotMatrix = PifuQuadMath.RotationMatrix.of(element.rotation());
             for (Map.Entry<Direction, Face> entry : element.faces().entrySet()) {
-                BakedQuad quad = bakeFace(element, entry.getKey(), entry.getValue(), textureGetter);
+                BakedQuad quad = bakeFace(element, rotMatrix, swappedFlag, entry.getKey(), entry.getValue(), textureGetter);
                 if (quad != null) {
                     quads.add(quad);
                 }
@@ -71,7 +73,8 @@ public final class PifuMeshModel implements BakedModel {
         return Collections.unmodifiableList(quads);
     }
 
-    private static BakedQuad bakeFace(Element element, Direction direction, Face face,
+    private static BakedQuad bakeFace(Element element, PifuQuadMath.RotationMatrix rotMatrix, boolean[] swappedFlag,
+                                      Direction direction, Face face,
                                       Function<Material, TextureAtlasSprite> textureGetter) {
         TextureAtlasSprite sprite;
         try {
@@ -85,13 +88,16 @@ public final class PifuMeshModel implements BakedModel {
 
         int index = faceIndex(direction);
         float[][] corners = PifuQuadMath.quad(index, element.from(), element.to(),
-                element.rotation(), element.origin());
+                rotMatrix, element.origin(), swappedFlag);
         int[][] uvCorners = PifuQuadMath.uvCorners(index);
-        for (int corner = 0; corner < 4; corner++) {
-            uvCorners[corner] = PifuQuadMath.rotateUvCorner(uvCorners[corner], face.uvRotation());
+        int uvRot = face.uvRotation();
+        if (uvRot != 0) {
+            for (int corner = 0; corner < 4; corner++) {
+                uvCorners[corner] = PifuQuadMath.rotateUvCorner(uvCorners[corner], uvRot);
+            }
         }
         // quad() 可能交换过角 1 与角 3 来校正缠绕，UV 要跟着换
-        if (!sameOrder(corners, PifuQuadMath.corners(index, element.from(), element.to()), element)) {
+        if (swappedFlag[0]) {
             int[] swapped = uvCorners[1];
             uvCorners[1] = uvCorners[3];
             uvCorners[3] = swapped;
@@ -115,17 +121,6 @@ public final class PifuMeshModel implements BakedModel {
         return new BakedQuad(vertices, -1, direction, sprite, true);
     }
 
-    /** 判断 {@link PifuQuadMath#quad} 是否为了法线校正交换过角 1 与角 3。 */
-    private static boolean sameOrder(float[][] quad, float[][] plainCorners, Element element) {
-        float[] rotatedFirst = PifuQuadMath.rotate(plainCorners[1], element.rotation(), element.origin());
-        return near(quad[1], rotatedFirst);
-    }
-
-    private static boolean near(float[] a, float[] b) {
-        return Math.abs(a[0] - b[0]) < 1.0E-4F && Math.abs(a[1] - b[1]) < 1.0E-4F
-                && Math.abs(a[2] - b[2]) < 1.0E-4F;
-    }
-
     /** {@link Direction} → {@link PifuQuadMath} 的面序号（枚举次序与这里不同，必须显式映射）。 */
     static int faceIndex(Direction direction) {
         return switch (direction) {
@@ -146,8 +141,11 @@ public final class PifuMeshModel implements BakedModel {
         // 自己导出的那份模型），几何文件只补上 vanilla 表达不出来的那些（多轴旋转/非法角度/越界坐标）。
         // 两者互不重叠，所以不会重复绘制；物品渲染以 (null, null) 取全部面。
         List<BakedQuad> baseQuads = base.getQuads(state, face, random);
-        if (face != null || baseQuads.isEmpty()) {
+        if (face != null) {
             return baseQuads;
+        }
+        if (baseQuads.isEmpty()) {
+            return quads;
         }
         if (quads.isEmpty()) {
             return baseQuads;

@@ -108,14 +108,14 @@ public final class McsKnifeRenderer {
             if (nodePose && entry.displayOffset() != null) {
                 poseStack.translate(entry.displayOffset().x, entry.displayOffset().y, entry.displayOffset().z);
             }
-            // 按皮肤微调（config/pifu.json → knifeTweak.perSkin.<id>）：给"只差一点"的皮肤留的后门。
+            // 按皮肤微调（config/pifu.json → knifeTweak.perSkin.<id>）：直接传分量，零临时数组分配。
             float[] perSkin = com.pifu.Config.knifeTweakPerSkin.get(entry.id());
-            if (perSkin != null) {
-                applyTweak(poseStack, new float[] {perSkin[0], perSkin[1], perSkin[2]},
-                        new float[] {perSkin[3], perSkin[4], perSkin[5]}, perSkin[6]);
+            if (perSkin != null && perSkin.length >= 7) {
+                applyTweak(poseStack, perSkin[0], perSkin[1], perSkin[2],
+                        perSkin[3], perSkin[4], perSkin[5], perSkin[6]);
             }
-            model.render(poseStack, context, RenderType.entityCutout(entry.texture()), light, overlay);
-            logTakeover("world", context, entry.id());
+            model.render(poseStack, context, entry.renderType(), light, overlay);
+            logTakeover(false, context, entry.id());
         } finally {
             model.restoreThirdPersonBones();
             poseStack.popPose();
@@ -135,11 +135,10 @@ public final class McsKnifeRenderer {
      *
      * <p>注意这里<b>不再</b>用 {@code thirdperson_hand} 节点，也<b>不再</b>乘 0.6 —— LR 的公式里没有这两步。</p>
      */
+    private static final org.joml.Quaternionf ZP_180 = Axis.ZP.rotationDegrees(180.0f);
+    private static final Vector3f SCALE_ONE = new Vector3f(1.0f, 1.0f, 1.0f);
+
     public static void applyWorldPose(PoseStack poseStack, ItemTransform transform, Vector3f displayOffset) {
-        // 原版会把物品模型 display 与 translate(-0.5,-0.5,-0.5) 先乘进 pose，然后才调到 BEWLR。
-        // 我们在 HEAD 取消了 render，所以那两层都不会发生：要复刻 LR 的最终结果，必须把
-        // 「-0.5 与 LR 的 +0.5/-0.5、+1.5 相互抵消」这一项自己算进来 —— 净结果是「先套包里
-        // 的 transforms，再 translate(0,1,0)，最后绕 Z 转 180°」，不能再在 (0.5,0.5,0.5) 上打转。
         if (transform != null) {
             transform.apply(false, poseStack);
         }
@@ -147,20 +146,13 @@ public final class McsKnifeRenderer {
             poseStack.translate(displayOffset.x, displayOffset.y, displayOffset.z);
         }
         poseStack.translate(0.0f, 1.0f, 0.0f);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
+        poseStack.mulPose(ZP_180);
         applyTweak(poseStack, com.pifu.Config.knifeThirdPersonOffset, com.pifu.Config.knifeThirdPersonRotation,
                 com.pifu.Config.knifeThirdPersonScale);
     }
 
-    /**
-     * TaCZ 枪格式的第三人称定位（{@code GunItemRenderer#m_108829_} + {@code applyPositioningTransform}
-     * + {@code applyScaleTransform}）：物品原点 → 抬到 1.5 → 抵消路径逆变换 → 绕 y=1.5 缩放。
-     * 用于卡片里只有 {@code transform}（单数）的皮肤，例如 FMIC 的 heavy_sabre（球棒类）。
-     */
     public static void applyNodeWorldPose(PoseStack poseStack, McsKnifeModel model, ItemDisplayContext context,
             Vector3f scale) {
-        // 2026-11-10 服主截图反馈"偏高 + 偏右"：TaCZ 枪用的锚点是 (0.5, 2.0, 0.5)（枪的模型原点在枪托），
-        // 这些近战模型的基准点与 LR 那条链一致是 (0.5, 1.5, 0.5)，所以这里用 1.5，别再高半格。
         poseStack.translate(0.5f, 1.5f, 0.5f);
         poseStack.scale(-1.0f, -1.0f, 1.0f);
         applyPositioningNodeTransform(model.pathFor(context), poseStack, scale);
@@ -171,43 +163,39 @@ public final class McsKnifeRenderer {
                 com.pifu.Config.knifeThirdPersonScale);
     }
 
-    /**
-     * 第一人称定位链（TaCZ {@code FirstPersonRenderGunEvent}）：抬到眼高 → 绕 Z 轴滚 180°
-     * （TaCZ 用的是 {@code Axis.ZP}，不是 Y）→ 再抬 1.5 → 乘 {@code idle_view} 路径的逆 → 落回。
-     */
     public static void applyFirstPersonPose(PoseStack poseStack, McsKnifeModel model) {
         poseStack.translate(0.0f, 1.5f, 0.0f);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
+        poseStack.mulPose(ZP_180);
         poseStack.translate(0.0f, 1.5f, 0.0f);
-        poseStack.mulPose(inversePathMatrix(model.pathFor(ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)));
+        poseStack.mulPose(model.idleViewInverse());
         poseStack.translate(0.0f, -1.5f, 0.0f);
         applyTweak(poseStack, com.pifu.Config.knifeFirstPersonOffset, com.pifu.Config.knifeFirstPersonRotation,
                 com.pifu.Config.knifeFirstPersonScale);
     }
 
-    /**
-     * 观感微调（{@code config/pifu.json} 的 {@code knifeTweak}）：平移 → 旋转 → 缩放。
-     * 默认值（全 0 / 1）时是<b>完全空操作</b>，不改任何作者数值。
-     */
     private static void applyTweak(PoseStack poseStack, float[] offset, float[] rotation, float scale) {
-        poseStack.translate(offset[0], offset[1], offset[2]);
-        if (rotation[0] != 0.0f) {
-            poseStack.mulPose(Axis.XP.rotationDegrees(rotation[0]));
+        applyTweak(poseStack, offset[0], offset[1], offset[2], rotation[0], rotation[1], rotation[2], scale);
+    }
+
+    private static void applyTweak(PoseStack poseStack, float ox, float oy, float oz,
+                                   float rx, float ry, float rz, float scale) {
+        if (ox != 0.0f || oy != 0.0f || oz != 0.0f) {
+            poseStack.translate(ox, oy, oz);
         }
-        if (rotation[1] != 0.0f) {
-            poseStack.mulPose(Axis.YP.rotationDegrees(rotation[1]));
+        if (rx != 0.0f) {
+            poseStack.mulPose(Axis.XP.rotationDegrees(rx));
         }
-        if (rotation[2] != 0.0f) {
-            poseStack.mulPose(Axis.ZP.rotationDegrees(rotation[2]));
+        if (ry != 0.0f) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(ry));
+        }
+        if (rz != 0.0f) {
+            poseStack.mulPose(Axis.ZP.rotationDegrees(rz));
         }
         if (scale != 1.0f) {
             poseStack.scale(scale, scale, scale);
         }
     }
 
-    /**
-     * 第一人称渲染（刀 + 玩家手臂一起画）。成功接管返回 true。
-     */
     public static boolean renderFirstPerson(ItemStack stack, PoseStack poseStack, int light, float partialTick) {
         McsKnifeAssets.Entry entry = McsKnifeAssets.entryOf(stack);
         if (entry == null) {
@@ -222,8 +210,8 @@ public final class McsKnifeRenderer {
             applyFirstPersonPose(poseStack, model);
             applyPose(model, entry, partialTick);
             model.render(poseStack, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
-                    RenderType.entityCutout(entry.texture()), light, overlay());
-            logTakeover("first-person", ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, entry.id());
+                    entry.renderType(), light, overlay());
+            logTakeover(true, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, entry.id());
         } finally {
             poseStack.popPose();
             animator = previous;
@@ -231,57 +219,52 @@ public final class McsKnifeRenderer {
         return true;
     }
 
-    /** 每个上下文只打一次"已接管"日志，方便实机从 latest.log 判断链路是否真的跑起来了。 */
-    private static final java.util.Set<String> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** 位掩码去重，消除每帧字符串拼接与 ConcurrentHashMap 哈希查找。 */
+    private static int loggedWorldMask;
+    private static boolean loggedFirstPerson;
 
-
-    private static void logTakeover(String kind, ItemDisplayContext context, String skinId) {
-        if (LOGGED.add(kind + "|" + context.name())) {
-            com.pifu.knife.KnifeLog.LOGGER.info("mcs knife: {} rendered ({}, skin {})", kind, context.name(), skinId);
+    private static void logTakeover(boolean firstPerson, ItemDisplayContext context, String skinId) {
+        if (firstPerson) {
+            if (!loggedFirstPerson) {
+                loggedFirstPerson = true;
+                com.pifu.knife.KnifeLog.LOGGER.info("mcs knife: first-person rendered ({}, skin {})", context.name(), skinId);
+            }
+            return;
+        }
+        int bit = 1 << context.ordinal();
+        if ((loggedWorldMask & bit) == 0) {
+            loggedWorldMask |= bit;
+            com.pifu.knife.KnifeLog.LOGGER.info("mcs knife: world rendered ({}, skin {})", context.name(), skinId);
         }
     }
 
-    /** TaCZ：叶子→根，先旋转后沿该骨 pivot 反向平移。 */
+    /** TaCZ：叶子→根，先旋转后沿该骨 pivot 反向平移（零分配短路）。 */
     private static void applyPositioningNodeTransform(List<BedrockPart> nodePath, PoseStack poseStack, Vector3f scale) {
         if (nodePath == null) {
             return;
         }
-        Vector3f factor = scale == null ? new Vector3f(1.0f, 1.0f, 1.0f) : scale;
+        Vector3f factor = scale == null ? SCALE_ONE : scale;
         poseStack.translate(0.0f, 1.5f, 0.0f);
         for (int i = nodePath.size() - 1; i >= 0; --i) {
             BedrockPart part = nodePath.get(i);
-            poseStack.mulPose(Axis.XP.rotation(part.xRot));
-            poseStack.mulPose(Axis.YP.rotation(part.yRot));
-            poseStack.mulPose(Axis.ZP.rotation(part.zRot));
+            if (part.xRot != 0.0f) {
+                poseStack.mulPose(Axis.XP.rotation(part.xRot));
+            }
+            if (part.yRot != 0.0f) {
+                poseStack.mulPose(Axis.YP.rotation(part.yRot));
+            }
+            if (part.zRot != 0.0f) {
+                poseStack.mulPose(Axis.ZP.rotation(part.zRot));
+            }
             if (part.getParent() != null) {
-                poseStack.translate(-part.x * factor.x / 16.0f, -part.y * factor.y / 16.0f,
-                        -part.z * factor.z / 16.0f);
+                poseStack.translate(-part.x * factor.x * 0.0625f, -part.y * factor.y * 0.0625f,
+                        -part.z * factor.z * 0.0625f);
             } else {
-                poseStack.translate(-part.x * factor.x / 16.0f, (1.5f - part.y / 16.0f) * factor.y,
-                        -part.z * factor.z / 16.0f);
+                poseStack.translate(-part.x * factor.x * 0.0625f, (1.5f - part.y * 0.0625f) * factor.y,
+                        -part.z * factor.z * 0.0625f);
             }
         }
         poseStack.translate(0.0f, -1.5f, 0.0f);
-    }
-
-    /** TaCZ：{@code getPositioningNodeInverse}，叶→根累乘。 */
-    private static Matrix4f inversePathMatrix(List<BedrockPart> nodePath) {
-        Matrix4f matrix = new Matrix4f();
-        if (nodePath == null) {
-            return matrix;
-        }
-        for (int i = nodePath.size() - 1; i >= 0; --i) {
-            BedrockPart part = nodePath.get(i);
-            matrix.rotate(Axis.XP.rotation(part.xRot));
-            matrix.rotate(Axis.YP.rotation(part.yRot));
-            matrix.rotate(Axis.ZP.rotation(part.zRot));
-            if (part.getParent() != null) {
-                matrix.translate(-part.x / 16.0f, -part.y / 16.0f, -part.z / 16.0f);
-            } else {
-                matrix.translate(-part.x / 16.0f, 1.5f - part.y / 16.0f, -part.z / 16.0f);
-            }
-        }
-        return matrix;
     }
 
     /** 每个持有者自己的蓄力/过渡状态（用实体 id 分账，多人时不互相串）。 */
