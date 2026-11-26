@@ -1,0 +1,14 @@
+{
+  "transform": {
+    "scale": {
+      "thirdperson": 1.0,
+      "ground": 1.0,
+      "fixed": 1.0
+    }
+  },
+  "display_offset": [
+    0.8,
+    -0.1,
+    -0.8
+  ]
+}

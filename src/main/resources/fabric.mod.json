@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "pifu",
+  "version": "${version}",
+  "name": "pifu（哈比列车帽子与皮肤包）",
+  "description": "把 Astryxion's Hats 的全部帽子与投稿武器皮肤适配到 哈比列车抽奖补齐 的皮肤 API v3。2026-10-07 架构收敛后：皮肤注册、底物物品、装备（InventorySkinApplier）、渲染全部走主模组；本模组只保留「背饰（hats:anchor=body）」的躯干渲染这一条例外。加帽子/皮肤 = 往资源目录丢文件，代码不用改。",
+  "authors": [
+    "Astryxion",
+    "Efikt",
+    "HabiTrain (port)"
+  ],
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.pifu.Hats"
+    ],
+    "client": [
+      "com.pifu.client.ClientSetup"
+    ],
+    "habitrain_lottery_skins": [
+      "com.pifu.compat.PifuSkinRegistrar"
+    ]
+  },
+  "mixins": [
+    "pifu.mixins.json",
+    "pifu.habitskins.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "habitrain_lottery": ">=1.1.43",
+    "habitrain_lottery_skin_api": "*"
+  },
+  "custom": {
+    "habitrain_lottery:skin_api": {
+      "version": 3,
+      "entrypoint": "habitrain_lottery_skins"
+    },
+    "habitrain_lottery:skin_effects": {
+      "version": 1
+    }
+  }
+}

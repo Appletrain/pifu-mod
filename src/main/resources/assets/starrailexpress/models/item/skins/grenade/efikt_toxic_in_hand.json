@@ -1,0 +1,7 @@
+{
+  "parent": "wathe:item/small_item",
+  "textures": {
+    "particle": "starrailexpress:item/skins/grenade/efikt_toxic",
+    "layer0": "starrailexpress:item/skins/grenade/efikt_toxic"
+  }
+}

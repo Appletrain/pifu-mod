@@ -1,0 +1,156 @@
+package com.pifu.placement;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * 把「自定义摆放」里最多 {@value PlacementSnapshot#SLOT_COUNT} 件帽子/背饰画到玩家身上。
+ *
+ * <p>调用点：{@link com.pifu.client.render.HatRenderLayer}（它对每个玩家每帧都跑一遍，
+ * 并且已经在做隐身/旁观/本能透视的过滤）。这里只负责「锚点 + 偏移 + 渲染」。</p>
+ *
+ * <p>数据来源统一走 {@code com.pifu.client.PlacementView#snapshotFor}：自己用本机草稿，
+ * 别人用服务端广播下来的那份 —— 所以 2026-11-15 之后别人也能看到你的摆件。</p>
+ *
+ * <p>锚点规则与现有渲染线一致：
+ * <ul>
+ *   <li>背饰 → 躯干（{@code humanoid.body}），沿用我们背饰那套 {@code XP180/YP180 + 缩放}；</li>
+ *   <li>帽子 → 头部（{@code humanoid.head}），物品自己的 {@code display.head} 负责剩余部分。</li>
+ * </ul>
+ */
+public final class PlacementRenderer {
+
+    private static final int CACHE_LIMIT = 64;
+    private static final Map<String, ItemStack> STACK_CACHE = new HashMap<>();
+    private static final Map<String, Integer> FAILED = new HashMap<>();
+
+    private PlacementRenderer() {
+    }
+
+    public static void render(PoseStack poseStack, MultiBufferSource buffer, int light, Player player, EntityModel<?> model) {
+        // 自己 → 本机草稿；别人 → 服务端广播下来的那份（2026-11-15 全服同步）
+        PlacementSnapshot snapshot = com.pifu.client.PlacementView.snapshotFor(player);
+        if (snapshot == null || snapshot.isEmpty()) {
+            return;
+        }
+        if (!(model instanceof HumanoidModel<?> humanoid)) {
+            return;
+        }
+        for (int i = 0; i < PlacementSnapshot.SLOT_COUNT; i++) {
+            PlacementSlot slot = snapshot.slot(i);
+            if (slot.isEmpty()) {
+                continue;
+            }
+            ItemStack stack = stackFor(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ModelPart anchor = slot.isBack() ? humanoid.body : humanoid.head;
+            poseStack.pushPose();
+            try {
+                anchor.translateAndRotate(poseStack);
+                if (slot.isBack()) {
+                    applyBackBasePose(poseStack);
+                } else {
+                    // 帽子的基底必须和真正的帽子层逐字一致，否则会「变大 + 上下不对」：
+                    // habitrain_skins 的 HatPlayerLayer 是 head.translateAndRotate(pose)
+                    // → CustomHeadLayer.translateToHead(pose, false) → renderStatic(HEAD)。
+                    // 原版 translateToHead = translate(0,-0.25,0) + YP180 + scale(0.625,-0.625,-0.625)。
+                    net.minecraft.client.renderer.entity.layers.CustomHeadLayer.translateToHead(poseStack, false);
+                }
+                applyDelta(poseStack, slot);
+                // 背饰用 FIXED 上下文（主 mod BackSkinLayer 就是这么画的，位置写在 display.fixed 里）；
+                // 帽子用 HEAD（原版帽子层 / habitrain_skins 都是 HEAD）。
+                ItemDisplayContext displayContext = slot.isBack() ? ItemDisplayContext.FIXED : ItemDisplayContext.HEAD;
+                Minecraft.getInstance().getItemRenderer().renderStatic(
+                        player, stack, displayContext, false, poseStack, buffer,
+                        player.level(), light, OverlayTexture.NO_OVERLAY, 0);
+            } finally {
+                poseStack.popPose();
+            }
+        }
+    }
+
+    /**
+     * 只应用「界面上的数值 − 这身皮肤自己的默认值」。
+     *
+     * <p>默认值来自模型 {@code display}（{@link SkinDefaults}），而物品是用
+     * {@link ItemDisplayContext#HEAD} 画的 —— 也就是说 display 那一套渲染时已经生效了。
+     * 若再把界面上的绝对值叠一遍就会双倍位移，所以这里取差值：数值等于默认值时增量为 0，
+     * 画面上就是「原本长什么样就什么样」。</p>
+     */
+    private static void applyDelta(PoseStack poseStack, PlacementSlot slot) {
+        // peek：渲染热路径不复制数组（每帧每个摆件一次）；这里只读，不改。
+        float[] base = SkinDefaults.peek(slot.kind(), slot.skinId());
+        poseStack.translate(slot.offsetX() - base[0], slot.offsetY() - base[1], slot.offsetZ() - base[2]);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(slot.rotationZ() - base[5]));
+        poseStack.mulPose(Axis.YP.rotationDegrees(slot.rotationY() - base[4]));
+        poseStack.mulPose(Axis.XP.rotationDegrees(slot.rotationX() - base[3]));
+        float baseScale = PlacementLimits.saneCap(base[6]);
+        // 渲染侧兜底夹紧（2026-11-20）：不管界面/存档/网络送来多大的值，
+        // 画的时候都不超过这件皮肤自己的默认缩放（服务端开了 placementUncapped 才放到 8 倍）。
+        float effective = PlacementLimits.clampScale(slot.scale(), baseScale,
+                com.pifu.client.PlacementNetClient.uncapped());
+        float ratio = effective / baseScale;
+        if (Math.abs(ratio - 1.0F) > 1.0E-4F) {
+            poseStack.scale(ratio, ratio, ratio);
+        }
+    }
+
+    /**
+     * 背饰基底：与主 mod {@code BackSkinLayer} 逐字一致 ——
+     * {@code body.translateAndRotate} → {@code translate(0, 0.375, 0.1875)} → {@code scale(1,-1,-1)}
+     * → {@code renderStatic(FIXED)}。
+     *
+     * <p>（2026-11-14 服主反馈"背饰位置还是不匹配"：之前我用的是我们自己 {@code HatRenderLayer}
+     * 那套 HEAD 基底 {@code XP180/YP180 + 0.62 + y0.42}，而摆放层选到的多半是主 mod 的官方
+     * {@code back/<id>} 皮肤，它们的位置数据写在 {@code display.fixed} 里，两套基底对不上。）</p>
+     */
+    private static void applyBackBasePose(PoseStack poseStack) {
+        poseStack.translate(0.0F, 0.375F, 0.1875F);
+        poseStack.scale(1.0F, -1.0F, -1.0F);
+    }
+
+    private static ItemStack stackFor(PlacementSlot slot) {
+        String key = slot.entry();
+        ItemStack cached = STACK_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        Integer fails = FAILED.get(key);
+        if (fails != null && fails >= 3) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack stack = SkinStacks.preview(key);
+        if (stack == null) {
+            stack = ItemStack.EMPTY;
+        }
+        if (stack.isEmpty()) {
+            FAILED.merge(key, 1, Integer::sum);
+            return ItemStack.EMPTY;
+        }
+        if (STACK_CACHE.size() > CACHE_LIMIT) {
+            STACK_CACHE.clear();
+        }
+        STACK_CACHE.put(key, stack);
+        return stack;
+    }
+
+    /** 资源重载 / 切换皮肤后清缓存。 */
+    public static void invalidate() {
+        STACK_CACHE.clear();
+        FAILED.clear();
+    }
+}

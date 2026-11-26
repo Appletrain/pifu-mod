@@ -1,0 +1,160 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+// 私有内容开关（2026-11-08）：DeltaForce Melee Pack 的 license 是 All Rights Reserved，
+// 只能自己私下玩、不能随正式服发布。它的资源放在项目外的 ../private-assets（目录结构与
+// src/main/resources 一致），只有显式 `-PprivateContent=true` 才会并进 jar；默认构建不含它。
+def privateContent = project.hasProperty('privateContent') &&
+        project.property('privateContent').toString().equalsIgnoreCase('true')
+def privateAssetsDir = rootProject.file("../private-assets")
+
+base {
+    archivesName = project.archives_base_name + (privateContent ? "-private" : "")
+}
+
+repositories {
+    maven { url "https://maven.fabricmc.net/" }
+    mavenCentral()
+    // 皮肤 API 的提供者（哈比列车抽奖补齐 habitrain_lottery）以本地 JAR 形式放在 libs/ 下
+    flatDir { dirs "libs" }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // 皮肤 API v3 的提供者。1.1.52 = 官方 back（背部皮肤）与 SkinCardText 所在版本；API 版本仍是 v3。
+    // 编译期必需；运行期玩家也必须装同一份（>= 1.1.51，见 fabric.mod.json）。
+    // 换主模组版本时：把新 JAR 丢进 libs/，改这一行与 fabric.mod.json 的 depends 即可。
+    modImplementation files("libs/habitrain_lottery-1.1.52.jar")
+
+    // SimpleBedrockModel（整合包已装，见 fabric.mod.json 的 depends）。
+    // 只需要编译期可见 —— 运行期由整合包里的 simplebedrockmodel 提供，不打进我们的 jar。
+    modCompileOnly files("libs/simplebedrockmodel-fabric-2.3.0.1+mc1.21.1.jar")
+    // SBM 的类签名里带 mae（com.maydaymemory.mae）的类型，编译期需要它的类文件；
+    // 运行期这个 jar 是 SBM 内嵌的（META-INF/jars/mae-1.1.1.jar），不会重复打进来。
+    modCompileOnly files("libs/mae-1.1.1.jar")
+}
+
+processResources {
+    def version = project.version
+    inputs.property "version", version
+    filesMatching("fabric.mod.json") {
+        expand "version": version
+    }
+}
+
+// 私有内容只有在 -PprivateContent=true 时才进 jar（见文件开头的说明）。
+processResources {
+    if (privateContent) {
+        from(privateAssetsDir)
+        doFirst { logger.lifecycle("[pifu] privateContent=ON -> merging " + privateAssetsDir) }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    // 源码里有中文字面量（配置默认值、日志、注释）。
+    // 不显式指定就会按平台默认编码（中文 Windows = GBK）解码 UTF-8 源文件，
+    // 结果常量池里的中文会变成乱码，而且编译不会报错。
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// 构建完成后把发布 JAR 复制到工作区的 临时/ 目录，方便直接拿去做测试。
+def releaseOutputDir = rootProject.file("../临时")
+
+tasks.register("copyReleaseJar", Copy) {
+    dependsOn(tasks.named("remapJar"))
+    from(tasks.named("remapJar").flatMap { it.archiveFile })
+    into(releaseOutputDir)
+}
+
+tasks.named("assemble") {
+    dependsOn(tasks.named("copyReleaseJar"))
+}
+
+// ---------------------------------------------------------------------------
+// 离线验证：对产物 JAR 做结构断言（条目数量、语言键、mixins 配置、无一字节
+// 指向已废弃宿主 API 的引用等）。游戏内运行时（注册、渲染、装备同步）只能在
+// 真实客户端/服务端验收，这里覆盖的是能离线证明的部分。
+// ---------------------------------------------------------------------------
+tasks.register("verifyPifu", Exec) {
+    group = 'verification'
+    description = '离线校验 pifu 包：jar 条目/资源/语言/mixins/皮肤清单断言'
+    dependsOn(tasks.named("assemble"))
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Test-PifuJar.ps1").absolutePath
+}
+
+// 行为校验：把真实的 CratePoolAutoConfig 对着宿主 API 的桩件编译并真跑，
+// 断言「自动入池只增不改 / 幂等 / 尊重服主的权重与开关 / 关掉开关就不写」。
+tasks.register("verifyPifuCrates", Exec) {
+    group = 'verification'
+    description = '离线行为校验：开箱奖池自动写入（真跑 CratePoolAutoConfig + 宿主桩件，76 项断言）'
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Test-CratePoolWrite.ps1").absolutePath
+}
+
+tasks.register("verifyPifuResources", Exec) {
+    group = 'verification'
+    description = '离线回归：zipfs 纪律（别的实例已打开时不得再 newFileSystem，2026-09-28 崩溃）'
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Test-ModResources.ps1").absolutePath
+}
+
+// 皮肤"缺少资源"回归：宿主用模型烘焙后的 particle 精灵是否为 missingno 判定缺失，
+// 所以贴图引用解析不到（含 Blockbench 的 "#missing" 空面）或整个模型烘焙失败都会显示缺失。
+// 2026-09-29 玩家报"有些帽子还是缺少资源"就是 pifu_burger / pifu_lengmou_gu(三帧) 的 "#missing" 面。
+tasks.register("verifyPifuSprites", Exec) {
+    group = 'verification'
+    description = '离线回归：每个已注册皮肤的贴图引用与 particle 精灵都能解析（衣柜"缺少资源"）'
+    dependsOn(tasks.named("assemble"))
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Audit-SkinSprites.ps1").absolutePath
+}
+
+// 自建几何的数学回归：PifuQuadMath 不依赖 Minecraft，所以用纯 JDK 就能真跑（这一路径没有别的运行期覆盖）。
+// 关键断言：缠绕方向必须跟随"旋转后"的面法线（早期版本拿未旋转的朝向去比，元素转 90/180 度后法线朝里）、
+// 单轴旋转的符号与 vanilla/JOML 的右手定则一致、旋转是等距变换、UV 角表是四个角的一个排列、法线打包布局。
+tasks.register("verifyPifuGeometry", Exec) {
+    group = 'verification'
+    description = '离线单元测试：自建几何的四边形数学（任意 Euler 旋转 / 缠绕 / UV / 法线打包）'
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Test-PifuQuadMath.ps1").absolutePath
+}
+
+// 2026-10-07 事故门禁：@Mixin(MC 类) + @Inject(method=...) 的注入点必须真实存在且不是 abstract。
+// 当天我把注入点写成 LivingEntity#getItemBySlot（那是 abstract，实现体在 Player 上），
+// Mixin 扫到 0 个目标 → required:true 的配置直接让客户端启动崩：
+//   InjectionError: ... failed injection check, (0/1) succeeded. Scanned 0 target(s).
+// 其它离线门禁都查不出这类错（要真机 Mixin），所以用 javap 对着 Loom 的映射 jar 静态校验。
+tasks.register("verifyPifuMixins", Exec) {
+    group = 'verification'
+    description = '离线回归：所有注入 Minecraft 类的 mixin 目标方法存在且可注入（防启动崩溃）'
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file("tools/Test-MixinTargets.ps1").absolutePath,
+            '-ProjectRoot', projectDir.absolutePath
+}
+
+tasks.named("check") {
+    dependsOn(tasks.named("verifyPifu"), tasks.named("verifyPifuCrates"), tasks.named("verifyPifuResources"),
+            tasks.named("verifyPifuSprites"), tasks.named("verifyPifuGeometry"),
+            tasks.named("verifyPifuMixins"))
+}

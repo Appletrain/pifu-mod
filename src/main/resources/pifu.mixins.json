@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.pifu.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "LivingEntityRendererInvoker",
+    "LivingEntityRendererMixin",
+    "client.CustomHeadLayerMixin",
+    "client.BodyAccessoryHeadContextMixin",
+    "habitskins.ClawAnimationGuardMixin",
+    "mainmod.BackSkinLayerInstinctMixin",
+    "client.FirstPersonArmsMixin",
+    "client.McsGuiIconMixin",
+    "client.ModelPartArmHideMixin",
+    "client.ItemInHandLayerFirstPersonMixin",
+    "client.McsKnifeItemRendererMixin",
+    "client.McsKnifeInHandMixin",
+    "client.CrosshairMixin",
+    "client.ScreenAccessor",
+    "client.ScreenPlacementButtonMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

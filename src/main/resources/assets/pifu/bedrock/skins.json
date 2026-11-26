@@ -1,0 +1,200 @@
+{
+  "skins": [
+    {
+      "id": "pifu_mcs_e7m5v3d",
+      "type": "knife",
+      "geo": "9j2h5s",
+      "anim": "l4r8f3q",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "e7m5v3d（作者 放弃思考の乔孙）",
+      "nameEn": "e7m5v3d (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_k3f7d2q",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "k3f7d2q（作者 放弃思考の乔孙）",
+      "nameEn": "k3f7d2q (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_l2q9j4",
+      "type": "knife",
+      "geo": "n3p9s4",
+      "anim": "h6n8l3",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "l2q9j4（作者 放弃思考の乔孙）",
+      "nameEn": "l2q9j4 (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_o2d7h5l",
+      "type": "knife",
+      "geo": "t6b4w8",
+      "anim": "n7x1d6v",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "o2d7h5l（作者 放弃思考の乔孙）",
+      "nameEn": "o2d7h5l (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_q4t8y1b",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "q4t8y1b（作者 放弃思考の乔孙）",
+      "nameEn": "q4t8y1b (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_q7s1t4",
+      "type": "knife",
+      "geo": "n3p9s4",
+      "anim": "h6n8l3",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "q7s1t4（作者 放弃思考の乔孙）",
+      "nameEn": "q7s1t4 (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_r4t2b8j",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "r4t2b8j（作者 放弃思考の乔孙）",
+      "nameEn": "r4t2b8j (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_r6s2k9c",
+      "type": "knife",
+      "geo": "9j2h5s",
+      "anim": "l4r8f3q",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "r6s2k9c（作者 放弃思考の乔孙）",
+      "nameEn": "r6s2k9c (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_u1b4n8f",
+      "type": "knife",
+      "geo": "8q2y5d",
+      "anim": "n7x1d6v",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "u1b4n8f（作者 放弃思考の乔孙）",
+      "nameEn": "u1b4n8f (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_v5g8j1m",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "v5g8j1m（作者 放弃思考の乔孙）",
+      "nameEn": "v5g8j1m (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_w2h6n4r",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "w2h6n4r（作者 放弃思考の乔孙）",
+      "nameEn": "w2h6n4r (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_x8q0p5r",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "x8q0p5r（作者 放弃思考の乔孙）",
+      "nameEn": "x8q0p5r (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_y3c6x9p",
+      "type": "knife",
+      "geo": "8q2y5d",
+      "anim": "n7x1d6v",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "y3c6x9p（作者 放弃思考の乔孙）",
+      "nameEn": "y3c6x9p (by 放弃思考の乔孙)"
+    },
+    {
+      "id": "pifu_mcs_z9p3l7x",
+      "type": "knife",
+      "geo": "3k9m4p",
+      "anim": "5t9m2k",
+      "clips": {
+        "idle": "idle",
+        "charge": "uvlx",
+        "swing": "melee_1",
+        "release": "melee_3"
+      },
+      "nameZh": "z9p3l7x（作者 放弃思考の乔孙）",
+      "nameEn": "z9p3l7x (by 放弃思考の乔孙)"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "model": "mcs2k:gun/t6b4w8",
+  "texture": "mcs2k:gun/uv/q7f1d3",
+  "slot_texture": "mcs2k:gun/slot/melee/y1k6p9w",
+  "animation": "mcs2k:n7x1d6v",
+  "state_machine": "mcs2k:m8b4k7e",
+
+  "transforms": {
+    "thirdperson_righthand": {
+      "rotation": [90, 0, 0],
+      "translation": [0, 1.6, 6],
+      "scale": [0.7, 0.7, 0.7]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [90, 0, 0],
+      "translation": [0, 1.6, 6],
+      "scale": [0.7, 0.7, 0.7]
+    },
+    "ground": {
+      "rotation": [45, 0, 0],
+      "translation": [0, 6, 0],
+      "scale": [0.55, 0.55, 0.55]
+    },
+    "gui": {
+      "rotation": [0, 0, -45],
+      "translation": [4.5, 4, 0]
+    },
+    "head": {
+      "translation": [0, 4.75, 0]
+    },
+    "fixed": {
+      "translation": [0, 11, 0],
+      "scale": [2, 2, 2]
+    }
+  }
+}

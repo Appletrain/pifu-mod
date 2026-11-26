@@ -1,0 +1,7 @@
+{
+  "parent": "wathe:item/template_knife",
+  "textures": {
+    "particle": "starrailexpress:item/skins/knife/efikt_rulebreaker",
+    "layer0": "starrailexpress:item/skins/knife/efikt_rulebreaker"
+  }
+}

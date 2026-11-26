@@ -1,0 +1,88 @@
+{
+  "show_crosshair": "true",
+  "model": "fmic:gun/heavy_sabre_geo",
+  "texture": "fmic:gun/uv/heavy_sabre",
+  "lod": {
+    "model": "fmic:gun/lod/heavy_sabre_lod",
+    "texture": "fmic:gun/uv/heavy_sabre"
+  },
+  "hud": "fmic:gun/hud/heavy_sabre",
+  "slot": "fmic:gun/slot/heavy_sabre",
+  "animation": "fmic:heavy_sabre",
+  "use_default_animation": "rifle",
+  "damage_style": "total",
+  "third_person_animation": "default",
+  "iron_zoom": 1,
+  "ammo_count_style": "percent",
+  "state_machine": "fmic:thermal_katana_mk1_state_machine",
+  "transform": {
+    "scale": {
+      "thirdperson": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "ground": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "fixed": [
+        1.2,
+        1.2,
+        1.2
+      ]
+    }
+  },
+  "sounds": {
+    "dry_fire": "fmic:misc/empty",
+    "fire_select": "fmic:misc/empty",
+    "shoot_3p": "fmic:thermal_katana_mk1/melee_3p",
+    "kill": "fmic:fmic_guns/melee_kill7",
+    "melee_push": "fmic:fmic_guns/empty",
+    "flesh_hit": "fmic:fmic_guns/melee_a_kill2",
+    "head_hit": "fmic:fmic_guns/melee_kill4",
+    "melee_stock": "fmic:misc/empty"
+  },
+  "offhand_show": {
+    "pos": [
+      1,
+      19,
+      4
+    ],
+    "rotate": [
+      0,
+      0,
+      50
+    ],
+    "scale": [
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "hotbar_show": {
+    "0": {
+      "pos": [
+        -1,
+        19,
+        3
+      ],
+      "rotate": [
+        -180,
+        0,
+        130
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  },
+  "display_offset": [
+    1.0,
+    0.0,
+    -1.0
+  ]
+}

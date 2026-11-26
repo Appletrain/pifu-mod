@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.pifu.mixin.habitskins",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "HabitrainSkinsHatLayerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
