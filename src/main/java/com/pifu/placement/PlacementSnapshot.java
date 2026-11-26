@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.network.FriendlyByteBuf;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -153,15 +155,19 @@ public final class PlacementSnapshot {
      * @return 规范化后的快照；键不合法返回 {@code null}
      */
     public static PlacementSnapshot sanitize(String json) {
-        PlacementSnapshot raw = parse(json);
+        return sanitize(parse(json));
+    }
+
+    /** 对已反序列化的快照执行服务端严格校验与范围夹紧；键不合法或同槽重复返回 {@code null}。 */
+    public static PlacementSnapshot sanitize(PlacementSnapshot raw) {
         if (raw == null) {
             return null;
         }
         PlacementSlot[] slots = emptySlots();
-        Set<String> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>(SLOT_COUNT * 2);
         for (int i = 0; i < SLOT_COUNT; i++) {
             PlacementSlot slot = raw.slots[i];
-            if (slot.isEmpty()) {
+            if (slot == null || slot.isEmpty()) {
                 continue;
             }
             String kind = slot.kind() == null ? "" : slot.kind().toLowerCase(Locale.ROOT);
@@ -175,8 +181,6 @@ public final class PlacementSnapshot {
             if (!seen.add(kind + "/" + id)) {
                 return null;
             }
-            // 数值越界不整份丢弃，夹到边界（2026-11-20）：旧客户端或手改存档送来的
-            // 3.0 之类只是「超出上限」，不该让这个玩家在别人那边直接凭空消失。
             slots[i] = new PlacementSlot(kind, id,
                     clampValue(slot.offsetX(), OFFSET_LIMIT), clampValue(slot.offsetY(), OFFSET_LIMIT),
                     clampValue(slot.offsetZ(), OFFSET_LIMIT),
@@ -185,6 +189,72 @@ public final class PlacementSnapshot {
                     clampScale(slot.scale()));
         }
         return new PlacementSnapshot(slots, raw.hideEquipped);
+    }
+
+    /** 二进制序列化（替代 JSON-in-JSON 二次转义，体积缩减约 80% 且零 JSON 解析）。 */
+    public void writeBuf(FriendlyByteBuf buf) {
+        int mask = this.hideEquipped ? 1 : 0;
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            if (!this.slots[i].isEmpty()) {
+                mask |= (1 << (i + 1));
+            }
+        }
+        buf.writeByte(mask);
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            PlacementSlot slot = this.slots[i];
+            if (slot.isEmpty()) {
+                continue;
+            }
+            buf.writeByte(PlacementSlot.KIND_BACK.equals(slot.kind()) ? 1 : 0);
+            buf.writeUtf(slot.skinId(), 64);
+            buf.writeFloat(slot.offsetX());
+            buf.writeFloat(slot.offsetY());
+            buf.writeFloat(slot.offsetZ());
+            buf.writeFloat(slot.rotationX());
+            buf.writeFloat(slot.rotationY());
+            buf.writeFloat(slot.rotationZ());
+            buf.writeFloat(slot.scale());
+        }
+    }
+
+    /** 二进制反序列化。 */
+    public static PlacementSnapshot readBuf(FriendlyByteBuf buf) {
+        int mask = buf.readUnsignedByte();
+        boolean hide = (mask & 1) != 0;
+        PlacementSlot[] slots = emptySlots();
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            if ((mask & (1 << (i + 1))) == 0) {
+                continue;
+            }
+            int kindByte = buf.readUnsignedByte();
+            String kind = kindByte == 1 ? PlacementSlot.KIND_BACK : PlacementSlot.KIND_HAT;
+            String skinId = buf.readUtf(64);
+            float ox = buf.readFloat();
+            float oy = buf.readFloat();
+            float oz = buf.readFloat();
+            float rx = buf.readFloat();
+            float ry = buf.readFloat();
+            float rz = buf.readFloat();
+            float sc = buf.readFloat();
+            slots[i] = new PlacementSlot(kind, skinId, ox, oy, oz, rx, ry, rz, sc);
+        }
+        return new PlacementSnapshot(slots, hide);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof PlacementSnapshot that)) {
+            return false;
+        }
+        return this.hideEquipped == that.hideEquipped && Arrays.equals(this.slots, that.slots);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * Boolean.hashCode(this.hideEquipped) + Arrays.hashCode(this.slots);
     }
 
     /** 夹到 {@code [-limit, limit]}；NaN/∞ 归零。 */

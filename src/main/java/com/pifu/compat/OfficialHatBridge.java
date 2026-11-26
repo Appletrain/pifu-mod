@@ -58,6 +58,16 @@ public final class OfficialHatBridge {
         }
     }
 
+    /** 断线时释放全部玩家级缓存，杜绝无界 UUID 泄漏。 */
+    public static void clearCaches() {
+        cachedTick = Long.MIN_VALUE;
+        DISPLAYED_CACHE.clear();
+        OWNER_CACHE.clear();
+        FOLLOW_MEMO.clear();
+        JEB_MEMO.clear();
+        RAVEN_MEMO.clear();
+    }
+
     private OfficialHatBridge() {
     }
 
@@ -226,19 +236,29 @@ public final class OfficialHatBridge {
         // 而它们只随 tick 变化 → 按 (玩家, tick, 手上这件) 记忆一次。
         long now = com.pifu.client.TickCache.now();
         String currentId = itemIdOf(current);
+        FollowMemo memo = null;
         if (now != Long.MIN_VALUE) {
-            FollowMemo memo = FOLLOW_MEMO.get(player.getUUID());
+            memo = FOLLOW_MEMO.get(player.getUUID());
             if (memo != null && memo.tick == now && java.util.Objects.equals(memo.currentId, currentId)) {
                 return memo.result;
             }
         }
         ItemStack result = followedBackItemRaw(player, current, currentId);
         if (now != Long.MIN_VALUE) {
-            FollowMemo memo = new FollowMemo();
-            memo.tick = now;
-            memo.currentId = currentId;
-            memo.result = result;
-            FOLLOW_MEMO.put(player.getUUID(), memo);
+            if (memo != null) {
+                memo.tick = now;
+                memo.currentId = currentId;
+                memo.result = result;
+            } else {
+                if (FOLLOW_MEMO.size() >= 256) {
+                    FOLLOW_MEMO.clear();
+                }
+                FollowMemo created = new FollowMemo();
+                created.tick = now;
+                created.currentId = currentId;
+                created.result = result;
+                FOLLOW_MEMO.put(player.getUUID(), created);
+            }
         }
         return result;
     }
@@ -314,15 +334,24 @@ public final class OfficialHatBridge {
             return false;
         }
         long now = com.pifu.client.TickCache.now();
+        long[] memo = null;
         if (now != Long.MIN_VALUE) {
-            long[] memo = JEB_MEMO.get(player.getUUID());
+            memo = JEB_MEMO.get(player.getUUID());
             if (memo != null && memo[0] == now) {
                 return memo[1] != 0L;
             }
         }
         boolean value = isJebRaw(player);
         if (now != Long.MIN_VALUE) {
-            JEB_MEMO.put(player.getUUID(), new long[] {now, value ? 1L : 0L});
+            if (memo != null) {
+                memo[0] = now;
+                memo[1] = value ? 1L : 0L;
+            } else {
+                if (JEB_MEMO.size() >= 256) {
+                    JEB_MEMO.clear();
+                }
+                JEB_MEMO.put(player.getUUID(), new long[] {now, value ? 1L : 0L});
+            }
         }
         return value;
     }
@@ -378,15 +407,24 @@ public final class OfficialHatBridge {
             return false;
         }
         long now = com.pifu.client.TickCache.now();
+        long[] memo = null;
         if (now != Long.MIN_VALUE) {
-            long[] memo = RAVEN_MEMO.get(player.getUUID());
+            memo = RAVEN_MEMO.get(player.getUUID());
             if (memo != null && memo[0] == now) {
                 return memo[1] != 0L;
             }
         }
         boolean value = isRavenHuntingRaw(player);
         if (now != Long.MIN_VALUE) {
-            RAVEN_MEMO.put(player.getUUID(), new long[] {now, value ? 1L : 0L});
+            if (memo != null) {
+                memo[0] = now;
+                memo[1] = value ? 1L : 0L;
+            } else {
+                if (RAVEN_MEMO.size() >= 256) {
+                    RAVEN_MEMO.clear();
+                }
+                RAVEN_MEMO.put(player.getUUID(), new long[] {now, value ? 1L : 0L});
+            }
         }
         return value;
     }

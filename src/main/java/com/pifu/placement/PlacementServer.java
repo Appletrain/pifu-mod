@@ -1,7 +1,5 @@
 package com.pifu.placement;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.pifu.placement.net.PlacementNet;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -18,97 +16,147 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 自定义摆放的<b>服务端</b>：存盘 + 校验 + 广播（2026-11-15 新增，为了「别人也能看到」）。
- *
- * <p>数据存在服务器世界存档里（{@code world/data/pifu_placements.dat}），每个玩家一条
- * {@link PlacementSnapshot} 的 JSON。玩家一进服就把全量快照广播一遍，之后任何人保存都会再广播一次，
- * 于是所有装了同版 pifu 的客户端看到的摆件与「隐藏原装备」状态完全一致。</p>
- *
- * <p>安全：客户端发来的 JSON 一律过 {@link PlacementSnapshot#sanitize(String)} —— 只接受
- * {@code hat/}、{@code back/} 两种皮肤键、数值在合理区间、最多 2 格、不许重复；
- * 不合法直接丢弃（只记一条日志），不写存档、不广播。</p>
- *
- * <p>只在 dedicated server 上初始化（见 {@code Hats#onInitialize} 的环境判断）；
- * 客户端自己不会加载这个类，客户端与服务端不匹配时客户端也不会发包（靠 Hello 握手）。</p>
+ * 自定义摆放服务端（优化版）：
+ * <ul>
+ *   <li>进服仅向新玩家<b>单播</b>当前在线玩家的二进制快照，并向其他在线玩家广播该新人单条 Delta；</li>
+ *   <li>更新仅广播单条 Delta（无变化跳过落盘与广播，并按玩家 500ms 速率限流）；</li>
+ *   <li>离服仅广播 16 字节 Remove 包（只针对确实有摆放数据的玩家），永不重发全服历史存档；</li>
+ *   <li>磁盘存档格式保持 {@code world/data/pifu_placements.dat} 100% 兼容旧存档。</li>
+ * </ul>
  */
 public final class PlacementServer {
 
     private static final String DATA_NAME = "pifu_placements";
+    /** 单玩家 C2S 更新最小间隔（毫秒），防止脚本高频发包刷爆带宽与落盘。 */
+    private static final long UPDATE_COOLDOWN_MS = 500L;
+    private static final Map<UUID, Long> LAST_UPDATE_MS = new HashMap<>();
 
     private PlacementServer() {
     }
 
     public static void register() {
-        // C→S：玩家保存时上传自己的状态
         ServerPlayNetworking.registerGlobalReceiver(PlacementNet.UPDATE, (payload, context) -> {
             ServerPlayer player = context.player();
             MinecraftServer server = context.server();
-            server.execute(() -> handleUpdate(server, player, payload.json()));
+            server.execute(() -> handleUpdate(server, player, payload.snapshot()));
         });
 
-        // 进服：先握手（告诉客户端「支持同步」），再广播全量
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ServerPlayer player = handler.getPlayer();
-            if (!ServerPlayNetworking.canSend(player, PlacementNet.SYNC)) {
-                return;
+            ServerPlayer joining = handler.getPlayer();
+            boolean uncapped = com.pifu.compat.ServerConfig.placementUncapped();
+            Data data = data(server);
+
+            if (ServerPlayNetworking.canSend(joining, PlacementNet.SYNC)) {
+                ServerPlayNetworking.send(joining, new PlacementNet.Hello(uncapped));
+                Map<UUID, PlacementSnapshot> online = collectOnlineSnapshots(server, data);
+                ServerPlayNetworking.send(joining, new PlacementNet.Sync(uncapped, online));
             }
-            ServerPlayNetworking.send(player, new PlacementNet.Hello());
-            broadcast(server);
+
+            // 通知其他在线玩家这位刚上线的玩家已有摆件（仅 1 条增量包）
+            PlacementSnapshot own = data.snapshots.get(joining.getUUID());
+            if (own != null && (!own.isEmpty() || own.hideEquipped())) {
+                broadcastDeltaExcept(server, joining.getUUID(), own);
+            }
         });
 
-        // 退服也要广播一次，免得别人身上还挂着已经离开的玩家的摆件
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                server.execute(() -> broadcast(server)));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID uuid = handler.getPlayer().getUUID();
+            server.execute(() -> {
+                LAST_UPDATE_MS.remove(uuid);
+                Data data = data(server);
+                if (data.snapshots.containsKey(uuid)) {
+                    broadcastRemove(server, uuid);
+                }
+            });
+        });
     }
 
-    private static void handleUpdate(MinecraftServer server, ServerPlayer player, String json) {
-        PlacementSnapshot snapshot = PlacementSnapshot.sanitize(json);
+    private static void handleUpdate(MinecraftServer server, ServerPlayer player, PlacementSnapshot incoming) {
+        UUID uuid = player.getUUID();
+        long now = System.currentTimeMillis();
+        Long last = LAST_UPDATE_MS.get(uuid);
+        if (last != null && now - last < UPDATE_COOLDOWN_MS) {
+            return;
+        }
+
+        PlacementSnapshot snapshot = PlacementSnapshot.sanitize(incoming);
         if (snapshot == null) {
             com.pifu.Hats.LOGGER.warn("[pifu] 拒收来自 {} 的自定义摆放数据（格式或数值不合法）", player.getGameProfile().getName());
             return;
         }
+        LAST_UPDATE_MS.put(uuid, now);
+
         Data data = data(server);
-        if (snapshot.isEmpty() && !snapshot.hideEquipped()) {
-            data.entries.remove(player.getUUID());
-        } else {
-            data.entries.put(player.getUUID(), snapshot.encode());
+        boolean cleared = snapshot.isEmpty() && !snapshot.hideEquipped();
+        PlacementSnapshot previous = data.snapshots.get(uuid);
+        if (cleared) {
+            if (previous == null) {
+                return; // 原本就是空的，无需写盘与广播
+            }
+            data.snapshots.remove(uuid);
+            data.setDirty();
+            broadcastRemove(server, uuid);
+            return;
         }
+
+        if (snapshot.equals(previous)) {
+            return; // 数据完全未变化，跳过落盘与广播
+        }
+        data.snapshots.put(uuid, snapshot);
         data.setDirty();
-        broadcast(server);
+        broadcastDelta(server, uuid, snapshot);
     }
 
-    private static void broadcast(MinecraftServer server) {
-        String json = fullSnapshot(server);
+    private static Map<UUID, PlacementSnapshot> collectOnlineSnapshots(MinecraftServer server, Data data) {
+        Map<UUID, PlacementSnapshot> online = new HashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (ServerPlayNetworking.canSend(player, PlacementNet.SYNC)) {
-                ServerPlayNetworking.send(player, new PlacementNet.Sync(json));
+            UUID uuid = player.getUUID();
+            PlacementSnapshot snap = data.snapshots.get(uuid);
+            if (snap != null && (!snap.isEmpty() || snap.hideEquipped())) {
+                online.put(uuid, snap);
+            }
+        }
+        return online;
+    }
+
+    private static void broadcastDelta(MinecraftServer server, UUID subject, PlacementSnapshot snapshot) {
+        PlacementNet.Delta packet = new PlacementNet.Delta(subject, snapshot);
+        for (ServerPlayer target : server.getPlayerList().getPlayers()) {
+            if (ServerPlayNetworking.canSend(target, PlacementNet.DELTA)) {
+                ServerPlayNetworking.send(target, packet);
             }
         }
     }
 
-    private static String fullSnapshot(MinecraftServer server) {
-        JsonObject players = new JsonObject();
-        for (Map.Entry<UUID, String> entry : data(server).entries.entrySet()) {
-            players.addProperty(entry.getKey().toString(), entry.getValue());
+    private static void broadcastDeltaExcept(MinecraftServer server, UUID subject, PlacementSnapshot snapshot) {
+        PlacementNet.Delta packet = new PlacementNet.Delta(subject, snapshot);
+        for (ServerPlayer target : server.getPlayerList().getPlayers()) {
+            if (!target.getUUID().equals(subject) && ServerPlayNetworking.canSend(target, PlacementNet.DELTA)) {
+                ServerPlayNetworking.send(target, packet);
+            }
         }
-        JsonObject root = new JsonObject();
-        root.add("players", players);
-        // 服务端配置下发（2026-11-20）：客户端据此决定「缩放上限」是否解除
-        root.addProperty("uncapped", com.pifu.compat.ServerConfig.placementUncapped());
-        return root.toString();
+    }
+
+    private static void broadcastRemove(MinecraftServer server, UUID subject) {
+        PlacementNet.Remove packet = new PlacementNet.Remove(subject);
+        for (ServerPlayer target : server.getPlayerList().getPlayers()) {
+            if (!target.getUUID().equals(subject) && ServerPlayNetworking.canSend(target, PlacementNet.REMOVE)) {
+                ServerPlayNetworking.send(target, packet);
+            }
+        }
     }
 
     private static Data data(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(Data.FACTORY, DATA_NAME);
     }
 
-    /** 服务器世界存档里的一小张表：玩家 UUID → 快照 JSON。 */
+    /** 服务器世界存档：玩家 UUID → 解析后的 PlacementSnapshot（落盘仍用 JSON 兼容旧存档）。 */
     public static final class Data extends SavedData {
 
         public static final SavedData.Factory<Data> FACTORY =
                 new SavedData.Factory<>(Data::new, Data::load, null);
 
-        final Map<UUID, String> entries = new HashMap<>();
+        final Map<UUID, PlacementSnapshot> snapshots = new HashMap<>();
 
         private static Data load(CompoundTag tag, HolderLookup.Provider registries) {
             Data data = new Data();
@@ -121,9 +169,9 @@ public final class PlacementServer {
                     continue;
                 }
                 try {
-                    // 读盘时也过一遍校验：存档被手改坏也不会把客户端画崩
-                    if (PlacementSnapshot.parse(json) != null) {
-                        data.entries.put(UUID.fromString(uuid), json);
+                    PlacementSnapshot parsed = PlacementSnapshot.sanitize(json);
+                    if (parsed != null && (!parsed.isEmpty() || parsed.hideEquipped())) {
+                        data.snapshots.put(UUID.fromString(uuid), parsed);
                     }
                 } catch (RuntimeException ignored) {
                 }
@@ -134,10 +182,10 @@ public final class PlacementServer {
         @Override
         public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
             ListTag list = new ListTag();
-            for (Map.Entry<UUID, String> entry : this.entries.entrySet()) {
+            for (Map.Entry<UUID, PlacementSnapshot> entry : this.snapshots.entrySet()) {
                 CompoundTag item = new CompoundTag();
                 item.putString("uuid", entry.getKey().toString());
-                item.putString("json", entry.getValue());
+                item.putString("json", entry.getValue().encode());
                 list.add(item);
             }
             tag.put("players", list);

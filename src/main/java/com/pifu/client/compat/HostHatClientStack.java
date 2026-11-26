@@ -37,24 +37,38 @@ public final class HostHatClientStack {
     private HostHatClientStack() {
     }
 
+    /** 断线或切换世界时清空缓存，防止 UUID 无限累积。 */
+    public static void clearCache() {
+        CACHE.clear();
+    }
+
     /** 宿主这一帧要画的那一件；拿不到就是空。 */
     public static ItemStack resolve(AbstractClientPlayer player) {
         if (failed || player == null) {
             return ItemStack.EMPTY;
         }
         long now = com.pifu.client.TickCache.now();
+        Cached existing = null;
         if (now != Long.MIN_VALUE) {
-            Cached cached = CACHE.get(player.getUUID());
-            if (cached != null && cached.tick == now) {
-                return cached.stack;
+            existing = CACHE.get(player.getUUID());
+            if (existing != null && existing.tick == now) {
+                return existing.stack;
             }
         }
         ItemStack resolved = resolveRaw(player);
         if (now != Long.MIN_VALUE) {
-            Cached cached = new Cached();
-            cached.tick = now;
-            cached.stack = resolved;
-            CACHE.put(player.getUUID(), cached);
+            if (existing != null) {
+                existing.tick = now;
+                existing.stack = resolved;
+            } else {
+                if (CACHE.size() >= 256) {
+                    CACHE.clear();
+                }
+                Cached cached = new Cached();
+                cached.tick = now;
+                cached.stack = resolved;
+                CACHE.put(player.getUUID(), cached);
+            }
         }
         return resolved;
     }

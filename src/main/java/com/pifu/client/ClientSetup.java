@@ -21,12 +21,18 @@ public final class ClientSetup implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PifuMeshModels.register();
+        com.pifu.knife.client.McsKnifeAssets.registerReloadListener();
         com.pifu.compat.FirstPersonModelBridge.register();
         com.pifu.client.tacz.GunReticleHud.register();
         com.pifu.client.TweakCommand.register();
         com.pifu.client.PlacementClient.register();
-        // 自定义摆放的客户端接收端（2026-11-15：收服务端广播、把别人的摆件画出来）
+        // 自定义摆放的客户端接收端（v2 二进制增量同步）
         com.pifu.client.PlacementNetClient.register();
+        // 断线释放客户端玩家级缓存，杜绝长跑内存泄漏
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            com.pifu.client.compat.HostHatClientStack.clearCache();
+            com.pifu.compat.OfficialHatBridge.clearCaches();
+        });
         SkinModelDiagnostic.register();
     }
 }
