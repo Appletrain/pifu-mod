@@ -19,7 +19,8 @@
     "client.McsKnifeInHandMixin",
     "client.CrosshairMixin",
     "client.ScreenAccessor",
-    "client.ScreenPlacementButtonMixin"
+    "client.ScreenPlacementButtonMixin",
+    "client.ModelManagerMeshMixin"
   ],
   "injectors": {
     "defaultRequire": 1

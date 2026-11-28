@@ -1,11 +1,19 @@
 package com.pifu.client.model;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.Material;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +44,69 @@ public final class PifuMeshModels {
     /** 已播报过"几何接管"的模型 id；每次资源重载清空，方便真机日志复查。 */
     private static final Set<ResourceLocation> ANNOUNCED = ConcurrentHashMap.newKeySet();
 
+    /** 当前这份几何表（资源重载时替换）。查表包装要用，所以留静态引用。 */
+    private static volatile Map<ResourceLocation, PifuGeometry.Mesh> MESHES = Map.of();
+
+    /** bake 时拿到的贴图取用器（查表包装在 bake 之外也要能建四边形）。 */
+    private static volatile Function<Material, TextureAtlasSprite> SPRITE_GETTER;
+
+    /** 查表包装的缓存：同一个 (模型 id, vanilla 模型实例) 只包一次。 */
+    private static final Map<ResourceLocation, Map<BakedModel, PifuMeshModel>> LOOKUP_CACHE =
+            new ConcurrentHashMap<>();
+
+    /** 已经为哪一份 vanilla 模型报过"包装失败"，避免每帧刷日志。 */
+    private static final Set<BakedModel> LOOKUP_FAILED =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+
     private PifuMeshModels() {
+    }
+
+    /**
+     * 查表时包装：{@code ModelManager#getModel(ModelResourceLocation)} 返回的模型，如果它的 id 在几何表里，
+     * 就地换成 {@link PifuMeshModel}（基座 + 自建几何）。
+     *
+     * <p><b>为什么必须在查表这一层做</b>（2026-11-28 定位）：戴在头上的帽子在世界里由原版
+     * {@code CustomHeadLayer} 用 {@code #inventory} 变体绘制，那份模型是 vanilla 单独烘的，
+     * 既不在 {@code modifyModelAfterBake} 的接管范围内，也和裸 id 那份不是同一个实例 ——
+     * 结果是几何那半永远画不出来（天使黄鸭只剩小头+金环、冰冰冰只剩隐形锚点＝全空）。</p>
+     *
+     * @return 包好的模型；不需要包装（没有几何 / 已经是我们的 / 还没准备好）时返回 {@code null}
+     */
+    public static BakedModel wrapLookup(ResourceLocation id, BakedModel model) {
+        if (id == null || model == null || model instanceof PifuMeshModel) {
+            return null;
+        }
+        Map<ResourceLocation, PifuGeometry.Mesh> table = MESHES;
+        if (table.isEmpty()) {
+            return null;
+        }
+        PifuGeometry.Mesh mesh = table.get(id);
+        if (mesh == null) {
+            mesh = inHandAlias(table, id);
+        }
+        if (mesh == null) {
+            return null;
+        }
+        Map<BakedModel, PifuMeshModel> perId = LOOKUP_CACHE.computeIfAbsent(
+                id, key -> Collections.synchronizedMap(new IdentityHashMap<>()));
+        PifuMeshModel cached = perId.get(model);
+        if (cached != null) {
+            return cached;
+        }
+        Function<Material, TextureAtlasSprite> getter = SPRITE_GETTER;
+        if (getter == null) {
+            return null;                            // 还没烘过任何模型：下一帧再试
+        }
+        try {
+            PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
+            perId.put(model, wrapped);
+            return wrapped;
+        } catch (RuntimeException error) {
+            if (LOOKUP_FAILED.add(model)) {
+                LOGGER.warn("[pifu] 查表包装 {} 的自建几何失败，保留 vanilla 模型：{}", id, error.toString());
+            }
+            return null;
+        }
     }
 
     public static void register() {
@@ -45,6 +115,9 @@ public final class PifuMeshModels {
                         CompletableFuture.supplyAsync(() -> PifuGeometry.loadAll(resourceManager), executor),
                 (meshes, context) -> {
                     ANNOUNCED.clear();
+                    LOOKUP_CACHE.clear();
+                    LOOKUP_FAILED.clear();
+                    MESHES = meshes;
                     if (meshes.isEmpty()) {
                         return;                                 // 没有几何文件：完全不参与，行为与以前一致
                     }
@@ -56,6 +129,7 @@ public final class PifuMeshModels {
                         // 以前这里直接把 null 丢给 inHandAlias → 每次烘焙抛一次 NPE
                         //（2026-10-06 客户端日志里刷了 227,007 次）。没有 id 就原样放行。
                         ResourceLocation resourceId = bakeContext.resourceId();
+                        SPRITE_GETTER = bakeContext.textureGetter();
                         if (resourceId == null) {
                             return model;
                         }
