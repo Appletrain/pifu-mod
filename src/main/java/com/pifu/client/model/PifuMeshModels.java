@@ -61,6 +61,12 @@ public final class PifuMeshModels {
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
+    /** 诊断：hats 命名空间下已经查过表的模型 id（每个 id 只报一次，用于确认头部渲染走的哪条路）。 */
+    private static final Set<ResourceLocation> LOOKED_UP = ConcurrentHashMap.newKeySet();
+
+    /** 诊断：已经报过"返回的就是我们的模型"的 id。 */
+    private static final Set<ResourceLocation> OURS_ANNOUNCED = ConcurrentHashMap.newKeySet();
+
     /** 查表钩子是否真的被调用过（只报一次）。 */
     private static final java.util.concurrent.atomic.AtomicBoolean MIXIN_ALIVE =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -83,7 +89,17 @@ public final class PifuMeshModels {
         if (MIXIN_ALIVE.compareAndSet(false, true)) {
             LOGGER.info("[pifu] 查表钩子已生效：ModelManager#getModel(ModelResourceLocation) 被调用");
         }
-        if (id == null || model == null || model instanceof PifuMeshModel) {
+        if (id != null && "hats".equals(id.getNamespace()) && LOOKED_UP.add(id)) {
+            LOGGER.info("[pifu] 查表（hats）{} → {}", id, describe(model));
+        }
+        if (id == null || model == null) {
+            return null;
+        }
+        if (model instanceof PifuMeshModel ours) {
+            if (OURS_ANNOUNCED.add(id)) {
+                LOGGER.info("[pifu] 查表 {}：返回的已经是我们的模型（几何 {} 个四边形，已含几何）",
+                        id, ours.quadCount());
+            }
             return null;
         }
         Map<ResourceLocation, PifuGeometry.Mesh> table = MESHES;
@@ -126,6 +142,10 @@ public final class PifuMeshModels {
         }
     }
 
+    private static String describe(BakedModel model) {
+        return model == null ? "null" : model.getClass().getSimpleName();
+    }
+
     public static void register() {
         PreparableModelLoadingPlugin.register(
                 (resourceManager, executor) ->
@@ -133,6 +153,8 @@ public final class PifuMeshModels {
                 (meshes, context) -> {
                     ANNOUNCED.clear();
                     WRAP_ANNOUNCED.clear();
+                    LOOKED_UP.clear();
+                    OURS_ANNOUNCED.clear();
                     LOOKUP_CACHE.clear();
                     LOOKUP_FAILED.clear();
                     MESHES = meshes;
