@@ -1052,7 +1052,11 @@ try {
     }
     Check 'every shipped geometry file is well formed, matches a base model, and holds only elements vanilla cannot parse' ($geometryProblems.Count -eq 0) (($geometryProblems | Select-Object -First 4) -join ' ; ')
     Check 'geometry loader classes are shipped' ((Entry-Exists 'com/pifu/client/model/PifuGeometry.class') -and (Entry-Exists 'com/pifu/client/model/PifuMeshModel.class') -and (Entry-Exists 'com/pifu/client/model/PifuMeshModels.class') -and (Entry-Exists 'com/pifu/client/model/PifuQuadMath.class'))
-    Check 'the geometry loader only reads our own namespace and only takes over listed model ids' ((Read-EntryLatin1 'com/pifu/client/model/PifuGeometry.class').Contains('geometry') -and (Read-EntryLatin1 'com/pifu/client/model/PifuGeometry.class').Contains('pifu') -and (Read-EntryLatin1 'com/pifu/client/model/PifuMeshModels.class').Contains('PifuGeometry') -and (Read-EntryLatin1 'com/pifu/client/model/PifuMeshModels.class').Contains('modifyModelAfterBake'))
+    # 2026-11-28: hook moved from modifyModelAfterBake to modifyModelOnLoad. afterBake only covers the id
+    # being baked right now, while the item "#inventory" variant is a separate BakedModel object -- worn
+    # head hats are drawn through it, so wrapping the bare id alone loses the geometry half.
+    $pifuMeshModelsClass = Read-EntryLatin1 'com/pifu/client/model/PifuMeshModels.class'
+    Check 'the geometry loader only reads our own namespace and only takes over listed model ids' ((Read-EntryLatin1 'com/pifu/client/model/PifuGeometry.class').Contains('geometry') -and (Read-EntryLatin1 'com/pifu/client/model/PifuGeometry.class').Contains('pifu') -and $pifuMeshModelsClass.Contains('PifuGeometry') -and ($pifuMeshModelsClass.Contains('modifyModelOnLoad') -or $pifuMeshModelsClass.Contains('modifyModelAfterBake')))
     # vanilla bakes the _in_hand variant as its own model, and a child model does not carry geometry hung
     # on its parent -- without this alias the shards would be missing from the model held in hand.
     Check 'the geometry loader also takes over the _in_hand variant of a geometry model' ((Read-EntryLatin1 'com/pifu/client/model/PifuMeshModels.class').Contains('_in_hand'))

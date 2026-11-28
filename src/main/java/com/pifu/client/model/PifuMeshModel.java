@@ -37,6 +37,8 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class PifuMeshModel implements BakedModel {
 
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("pifu/mesh");
+
     private final BakedModel base;
     private final List<BakedQuad> quads;
     /**
@@ -48,9 +50,30 @@ public final class PifuMeshModel implements BakedModel {
     private BakedQuad mergedFirstBaseQuad;
     private int mergedBaseSize = -1;
 
+    /** 诊断用：基座（vanilla 烘出来的那部分）的四边形数；0 = 基座没烘出来。 */
+    private int baseQuadCount = -1;
+
+    /** 临时诊断（2026-11-26 天使黄鸭）：第一次整模型查询时打一次包围盒，判断几何是否被画到别处。 */
+    private boolean probeLogged;
+
     public PifuMeshModel(BakedModel base, Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter) {
         this.base = base;
         this.quads = build(mesh, textureGetter);
+        try {
+            this.baseQuadCount = base.getQuads(null, null, net.minecraft.util.RandomSource.create()).size();
+        } catch (RuntimeException ignored) {
+            this.baseQuadCount = -1;
+        }
+    }
+
+    /** 诊断用：基座四边形数（-1 表示取不到）。 */
+    public int baseQuadCount() {
+        return baseQuadCount;
+    }
+
+    /** 几何那半的四边形数（自建几何烘出来的面）。 */
+    public int geometryQuadCount() {
+        return quads.size();
     }
 
     /** 自建四边形的数量（真机日志用它证明几何确实被接管了）。 */
@@ -121,8 +144,36 @@ public final class PifuMeshModel implements BakedModel {
         return new BakedQuad(vertices, -1, direction, sprite, true);
     }
 
-    /** {@link Direction} → {@link PifuQuadMath} 的面序号（枚举次序与这里不同，必须显式映射）。 */
-    static int faceIndex(Direction direction) {
+    /** 临时诊断：四边形列表的包围盒（顶点已是 1/16 格单位），用于判断几何被画到哪去。 */
+    private static String box(List<BakedQuad> list) {
+        if (list.isEmpty()) {
+            return "empty";
+        }
+        float minX = Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        float maxZ = -Float.MAX_VALUE;
+        for (BakedQuad quad : list) {
+            int[] v = quad.getVertices();
+            for (int i = 0; i + 7 < v.length; i += 8) {
+                float x = Float.intBitsToFloat(v[i]);
+                float y = Float.intBitsToFloat(v[i + 1]);
+                float z = Float.intBitsToFloat(v[i + 2]);
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                minZ = Math.min(minZ, z);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+                maxZ = Math.max(maxZ, z);
+            }
+        }
+        return String.format(java.util.Locale.ROOT, "[%.2f,%.2f,%.2f]~[%.2f,%.2f,%.2f]",
+                minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /** {@link Direction} → {@link PifuQuadMath} 的面序号（枚举次序与这里不同，必须显式映射）。 */    static int faceIndex(Direction direction) {
         return switch (direction) {
             case NORTH -> PifuQuadMath.NORTH;
             case SOUTH -> PifuQuadMath.SOUTH;
@@ -143,6 +194,11 @@ public final class PifuMeshModel implements BakedModel {
         List<BakedQuad> baseQuads = base.getQuads(state, face, random);
         if (face != null) {
             return baseQuads;
+        }
+        if (!probeLogged) {
+            probeLogged = true;
+            LOGGER.info("[pifu] 合并模型被整模型查询：base={} geo={} | baseBox={} geoBox={}",
+                    baseQuads.size(), quads.size(), box(baseQuads), box(quads));
         }
         if (baseQuads.isEmpty()) {
             return quads;

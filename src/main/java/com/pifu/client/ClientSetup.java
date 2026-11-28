@@ -34,5 +34,27 @@ public final class ClientSetup implements ClientModInitializer {
             com.pifu.compat.OfficialHatBridge.clearCaches();
         });
         SkinModelDiagnostic.register();
+        // 一次性诊断（2026-11-26，天使黄鸭/几何帽"基座那半看不见"）：启动后第 300 tick 打印每个
+        // 被接管模型的「基座四边形数 / 几何四边形数」，以及 ModelManager 实际发给渲染器的模型类名。
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level == null || DIAG_TICKS < 0) {
+                return;
+            }
+            if (++DIAG_TICKS < 300) {
+                return;
+            }
+            DIAG_TICKS = -1;
+            com.pifu.client.model.PifuMeshModels.wrapped().forEach((id, model) -> {
+                net.minecraft.client.resources.model.BakedModel served = client.getModelManager()
+                        .getModel(new net.minecraft.client.resources.model.ModelResourceLocation(id, "inventory"));
+                com.pifu.Hats.LOGGER.info(
+                        "[pifu] 接管诊断 {}：基座 {} 面 / 几何 {} 面；ModelManager#{} 给的是 {}",
+                        id, model.baseQuadCount(), model.quadCount(),
+                        served == model ? "同一个实例" : "另一个实例",
+                        served.getClass().getSimpleName());
+            });
+        });
     }
+
+    private static int DIAG_TICKS = 0;
 }
