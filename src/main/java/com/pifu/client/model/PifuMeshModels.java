@@ -48,6 +48,9 @@ public final class PifuMeshModels {
                     if (meshes.isEmpty()) {
                         return;                                 // 没有几何文件：完全不参与，行为与以前一致
                     }
+                    // 头饰模型模板不是方块模型、也不是任何物品的模型（宿主在运行期按 id 查表），
+                    // vanilla 默认不会烘它们 → 不显式声明就永远拿不到自建几何（2026-11-26 修复）。
+                    context.addModels(meshes.keySet());
                     context.modifyModelAfterBake().register((model, bakeContext) -> {
                         // 有些烘焙没有资源 id（动态模型、覆写模型、部分方块状态的 wrap 阶段），
                         // 以前这里直接把 null 丢给 inHandAlias → 每次烘焙抛一次 NPE
