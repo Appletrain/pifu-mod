@@ -36,14 +36,6 @@ public final class PifuMeshModels {
     /** 已播报过"几何接管"的模型 id；每次资源重载清空，方便真机日志复查。 */
     private static final Set<ResourceLocation> ANNOUNCED = ConcurrentHashMap.newKeySet();
 
-    /** 诊断用：本次重载里真正被接管的模型（id → 模型），供启动后一次性打印基座四边形数。 */
-    private static final Map<ResourceLocation, PifuMeshModel> WRAPPED = new ConcurrentHashMap<>();
-
-    /** 诊断用：被接管的模型快照。 */
-    public static Map<ResourceLocation, PifuMeshModel> wrapped() {
-        return Map.copyOf(WRAPPED);
-    }
-
     private PifuMeshModels() {
     }
 
@@ -53,45 +45,42 @@ public final class PifuMeshModels {
                         CompletableFuture.supplyAsync(() -> PifuGeometry.loadAll(resourceManager), executor),
                 (meshes, context) -> {
                     ANNOUNCED.clear();
-                    WRAPPED.clear();
                     if (meshes.isEmpty()) {
                         return;                                 // 没有几何文件：完全不参与，行为与以前一致
                     }
-                    // 2026-11-26（天使黄鸭「身体消失」）：头饰模型（hats:item/<id>）不在 vanilla 的烘焙图里
-                    // ——它们不是任何方块/物品的模型，宿主是运行期 getModel(id) 去查的。不显式 declare
-                    // 的话 Fabric 根本不会烘它，afterBake 也就不会触发，几何那部分自然也不会接管。
-                    context.addModels(meshes.keySet());
-                    // 2026-11-28：改到「加载阶段」包装。原来的 modifyModelAfterBake 只命中当次烘焙的那个
-                    // id，而同一个 json 会被 vanilla 为多个变体各烘一次（物品 #inventory / 方块 state /
-                    // 手持）。头饰在世界里是由原版 CustomHeadLayer 用 #inventory 那份画的，与裸 id 那份是
-                    // 两个不同对象 → 只包裸 id 就会出现"基座在、几何没了"。
-                    context.modifyModelOnLoad().register((model, loadContext) -> {
-                        ResourceLocation id = loadContext.resourceId();
-                        if (id == null || model instanceof PifuUnbakedModel) {
-                            return model;                       // 没有 id / 已经包过：原样放行
+                    context.modifyModelAfterBake().register((model, bakeContext) -> {
+                        // 有些烘焙没有资源 id（动态模型、覆写模型、部分方块状态的 wrap 阶段），
+                        // 以前这里直接把 null 丢给 inHandAlias → 每次烘焙抛一次 NPE
+                        //（2026-10-06 客户端日志里刷了 227,007 次）。没有 id 就原样放行。
+                        ResourceLocation resourceId = bakeContext.resourceId();
+                        if (resourceId == null) {
+                            return model;
                         }
-                        PifuGeometry.Mesh mesh = meshes.get(id);
+                        Map<ResourceLocation, PifuGeometry.Mesh> table = meshes;
+                        PifuGeometry.Mesh mesh = table.get(resourceId);
                         if (mesh == null) {
-                            mesh = inHandAlias(meshes, id);
+                            mesh = inHandAlias(table, resourceId);
                         }
                         if (mesh == null) {
                             return model;                       // 不是我们的几何模型：原样放行
                         }
-                        return new PifuUnbakedModel(id, model, mesh);
+                        try {
+                            PifuMeshModel meshModel = new PifuMeshModel(model, mesh, bakeContext.textureGetter());
+                            if (ANNOUNCED.add(resourceId)) {
+                                // 真机复查用：这一行出现就说明自建几何真的接管了这个模型
+                                LOGGER.info("[pifu] 自建几何已接管 {}：{} 个元素 / {} 个四边形"
+                                                + "（作者原值，不受 vanilla 旋转/角度限制）",
+                                        resourceId, mesh.elements().size(), meshModel.quadCount());
+                            }
+                            return meshModel;
+                        } catch (RuntimeException error) {
+                            LOGGER.warn("[pifu] 模型 {} 的自建几何 bake 失败，回落到 vanilla 模型：{}",
+                                    resourceId, error.toString());
+                            return model;
+                        }
                     });
                     LOGGER.info("[pifu] 已接管 {} 个模型的自建几何（不受 vanilla 旋转/角度限制）", meshes.size());
                 });
-    }
-
-    /** 由 {@link PifuUnbakedModel#bake} 回调：记录真正烘出来的合并模型，并打一行真机复查日志。 */
-    static void recordBaked(ResourceLocation id, PifuMeshModel model) {
-        WRAPPED.put(id, model);
-        if (ANNOUNCED.add(id)) {
-            // 真机复查用：这一行出现就说明自建几何真的接管了这个模型（任何变体都会打一次）。
-            LOGGER.info("[pifu] 自建几何已接管 {}：基座 {} 个四边形 + 几何 {} 个四边形"
-                            + "（作者原值，不受 vanilla 旋转/角度限制）",
-                    id, model.baseQuadCount(), model.geometryQuadCount());
-        }
     }
 
     /**
