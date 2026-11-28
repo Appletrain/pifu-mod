@@ -54,6 +54,9 @@ public final class PifuMeshModels {
     private static final Map<ResourceLocation, Map<BakedModel, PifuMeshModel>> LOOKUP_CACHE =
             new ConcurrentHashMap<>();
 
+    /** 已播报过"查表包装"的模型 id；每次资源重载清空，真机日志一眼能看出这条路有没有被走到。 */
+    private static final Set<ResourceLocation> WRAP_ANNOUNCED = ConcurrentHashMap.newKeySet();
+
     /** 已经为哪一份 vanilla 模型报过"包装失败"，避免每帧刷日志。 */
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -100,6 +103,10 @@ public final class PifuMeshModels {
         try {
             PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
             perId.put(model, wrapped);
+            if (WRAP_ANNOUNCED.add(id)) {
+                LOGGER.info("[pifu] 查表包装 {}：基座 + 几何 {} 个四边形（覆盖 #inventory 等变体）",
+                        id, wrapped.quadCount());
+            }
             return wrapped;
         } catch (RuntimeException error) {
             if (LOOKUP_FAILED.add(model)) {
@@ -115,6 +122,7 @@ public final class PifuMeshModels {
                         CompletableFuture.supplyAsync(() -> PifuGeometry.loadAll(resourceManager), executor),
                 (meshes, context) -> {
                     ANNOUNCED.clear();
+                    WRAP_ANNOUNCED.clear();
                     LOOKUP_CACHE.clear();
                     LOOKUP_FAILED.clear();
                     MESHES = meshes;
