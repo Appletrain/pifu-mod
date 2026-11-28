@@ -61,6 +61,10 @@ public final class PifuMeshModels {
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
+    /** 查表钩子是否真的被调用过（只报一次）。 */
+    private static final java.util.concurrent.atomic.AtomicBoolean MIXIN_ALIVE =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     private PifuMeshModels() {
     }
 
@@ -76,6 +80,9 @@ public final class PifuMeshModels {
      * @return 包好的模型；不需要包装（没有几何 / 已经是我们的 / 还没准备好）时返回 {@code null}
      */
     public static BakedModel wrapLookup(ResourceLocation id, BakedModel model) {
+        if (MIXIN_ALIVE.compareAndSet(false, true)) {
+            LOGGER.info("[pifu] 查表钩子已生效：ModelManager#getModel(ModelResourceLocation) 被调用");
+        }
         if (id == null || model == null || model instanceof PifuMeshModel) {
             return null;
         }
@@ -98,7 +105,10 @@ public final class PifuMeshModels {
         }
         Function<Material, TextureAtlasSprite> getter = SPRITE_GETTER;
         if (getter == null) {
-            return null;                            // 还没烘过任何模型：下一帧再试
+            getter = Material::sprite;                  // 还没烘过：直接用图集取（重载完成后一样有效）
+            if (WRAP_ANNOUNCED.add(id)) {
+                LOGGER.info("[pifu] 查表包装 {}：用图集取贴图（bake 取用器尚未就绪）", id);
+            }
         }
         try {
             PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
