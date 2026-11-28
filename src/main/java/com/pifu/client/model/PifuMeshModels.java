@@ -41,6 +41,9 @@ public final class PifuMeshModels {
     /** 手持变体后缀：宿主用 {@code item/skins/<类型>/<id>_in_hand} 渲染手里的模型。 */
     private static final String IN_HAND_SUFFIX = "_in_hand";
 
+    /** 查表 id（{@code hats:<name>}）与模型文件 id（{@code hats:item/<name>}）之间的那段前缀。 */
+    private static final String ITEM_PREFIX = "item/";
+
     /** 已播报过"几何接管"的模型 id；每次资源重载清空，方便真机日志复查。 */
     private static final Set<ResourceLocation> ANNOUNCED = ConcurrentHashMap.newKeySet();
 
@@ -106,10 +109,7 @@ public final class PifuMeshModels {
         if (table.isEmpty()) {
             return null;
         }
-        PifuGeometry.Mesh mesh = table.get(id);
-        if (mesh == null) {
-            mesh = inHandAlias(table, id);
-        }
+        PifuGeometry.Mesh mesh = meshFor(table, id);
         if (mesh == null) {
             return null;
         }
@@ -216,5 +216,38 @@ public final class PifuMeshModels {
         }
         String basePath = path.substring(0, path.length() - IN_HAND_SUFFIX.length());
         return meshes.get(ResourceLocation.fromNamespaceAndPath(id.getNamespace(), basePath));
+    }
+
+    /**
+     * 按查表拿到的 id 找几何，找不到时依次试别名。
+     *
+     * <p><b>为什么需要 {@code item/} 前缀</b>（2026-11-28 日志实测）：原版头部层查表用的是
+     * {@code ModelResourceLocation("hats:<name>", "inventory")}，{@code id()} 给的是
+     * {@code hats:<name>}；而我们的几何表是按模型文件建的，键是 {@code hats:item/<name>}。
+     * 少了 {@code item/} 这一段就永远查不到 —— 表现就是"只有基座、几何整块不见"。</p>
+     */
+    private static PifuGeometry.Mesh meshFor(Map<ResourceLocation, PifuGeometry.Mesh> meshes,
+                                             ResourceLocation id) {
+        PifuGeometry.Mesh mesh = meshes.get(id);
+        if (mesh != null) {
+            return mesh;
+        }
+        String namespace = id.getNamespace();
+        String path = id.getPath();
+        if (!path.startsWith(ITEM_PREFIX)) {
+            mesh = meshes.get(ResourceLocation.fromNamespaceAndPath(namespace, ITEM_PREFIX + path));
+            if (mesh != null) {
+                return mesh;
+            }
+        }
+        mesh = inHandAlias(meshes, id);
+        if (mesh != null) {
+            return mesh;
+        }
+        if (!path.startsWith(ITEM_PREFIX) && path.endsWith(IN_HAND_SUFFIX)) {
+            String basePath = path.substring(0, path.length() - IN_HAND_SUFFIX.length());
+            return meshes.get(ResourceLocation.fromNamespaceAndPath(namespace, ITEM_PREFIX + basePath));
+        }
+        return null;
     }
 }
