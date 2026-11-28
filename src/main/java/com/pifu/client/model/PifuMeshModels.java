@@ -57,22 +57,9 @@ public final class PifuMeshModels {
     private static final Map<ResourceLocation, Map<BakedModel, PifuMeshModel>> LOOKUP_CACHE =
             new ConcurrentHashMap<>();
 
-    /** 已播报过"查表包装"的模型 id；每次资源重载清空，真机日志一眼能看出这条路有没有被走到。 */
-    private static final Set<ResourceLocation> WRAP_ANNOUNCED = ConcurrentHashMap.newKeySet();
-
     /** 已经为哪一份 vanilla 模型报过"包装失败"，避免每帧刷日志。 */
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
-
-    /** 诊断：hats 命名空间下已经查过表的模型 id（每个 id 只报一次，用于确认头部渲染走的哪条路）。 */
-    private static final Set<ResourceLocation> LOOKED_UP = ConcurrentHashMap.newKeySet();
-
-    /** 诊断：已经报过"返回的就是我们的模型"的 id。 */
-    private static final Set<ResourceLocation> OURS_ANNOUNCED = ConcurrentHashMap.newKeySet();
-
-    /** 查表钩子是否真的被调用过（只报一次）。 */
-    private static final java.util.concurrent.atomic.AtomicBoolean MIXIN_ALIVE =
-            new java.util.concurrent.atomic.AtomicBoolean();
 
     private PifuMeshModels() {
     }
@@ -89,20 +76,10 @@ public final class PifuMeshModels {
      * @return 包好的模型；不需要包装（没有几何 / 已经是我们的 / 还没准备好）时返回 {@code null}
      */
     public static BakedModel wrapLookup(ResourceLocation id, BakedModel model) {
-        if (MIXIN_ALIVE.compareAndSet(false, true)) {
-            LOGGER.info("[pifu] 查表钩子已生效：ModelManager#getModel(ModelResourceLocation) 被调用");
-        }
-        if (id != null && "hats".equals(id.getNamespace()) && LOOKED_UP.add(id)) {
-            LOGGER.info("[pifu] 查表（hats）{} → {}", id, describe(model));
-        }
         if (id == null || model == null) {
             return null;
         }
-        if (model instanceof PifuMeshModel ours) {
-            if (OURS_ANNOUNCED.add(id)) {
-                LOGGER.info("[pifu] 查表 {}：返回的已经是我们的模型（几何 {} 个四边形，已含几何）",
-                        id, ours.quadCount());
-            }
+        if (model instanceof PifuMeshModel) {
             return null;
         }
         Map<ResourceLocation, PifuGeometry.Mesh> table = MESHES;
@@ -122,17 +99,10 @@ public final class PifuMeshModels {
         Function<Material, TextureAtlasSprite> getter = SPRITE_GETTER;
         if (getter == null) {
             getter = Material::sprite;                  // 还没烘过：直接用图集取（重载完成后一样有效）
-            if (WRAP_ANNOUNCED.add(id)) {
-                LOGGER.info("[pifu] 查表包装 {}：用图集取贴图（bake 取用器尚未就绪）", id);
-            }
         }
         try {
             PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
             perId.put(model, wrapped);
-            if (WRAP_ANNOUNCED.add(id)) {
-                LOGGER.info("[pifu] 查表包装 {}：基座 + 几何 {} 个四边形（覆盖 #inventory 等变体）",
-                        id, wrapped.quadCount());
-            }
             return wrapped;
         } catch (RuntimeException error) {
             if (LOOKUP_FAILED.add(model)) {
@@ -142,19 +112,12 @@ public final class PifuMeshModels {
         }
     }
 
-    private static String describe(BakedModel model) {
-        return model == null ? "null" : model.getClass().getSimpleName();
-    }
-
     public static void register() {
         PreparableModelLoadingPlugin.register(
                 (resourceManager, executor) ->
                         CompletableFuture.supplyAsync(() -> PifuGeometry.loadAll(resourceManager), executor),
                 (meshes, context) -> {
                     ANNOUNCED.clear();
-                    WRAP_ANNOUNCED.clear();
-                    LOOKED_UP.clear();
-                    OURS_ANNOUNCED.clear();
                     LOOKUP_CACHE.clear();
                     LOOKUP_FAILED.clear();
                     MESHES = meshes;
@@ -196,7 +159,8 @@ public final class PifuMeshModels {
                             return model;
                         }
                     });
-                    LOGGER.info("[pifu] 已接管 {} 个模型的自建几何（不受 vanilla 旋转/角度限制）", meshes.size());
+                    LOGGER.info("[pifu] 已接管 {} 个模型的自建几何（不受 vanilla 旋转/角度限制）；"
+                            + "查表包装已启用（覆盖 #inventory 等变体）", meshes.size());
                 });
     }
 
