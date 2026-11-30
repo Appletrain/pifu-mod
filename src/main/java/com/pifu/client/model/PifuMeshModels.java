@@ -15,6 +15,8 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,6 +63,9 @@ public final class PifuMeshModels {
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
+    /** 诊断：每个 (id, base 类名) 只报一次包装详情（排查"jeb/渡鸦 时帽子变一张纸"用，查完删）。 */
+    private static final Set<String> DIAGNOSED = ConcurrentHashMap.newKeySet();
+
     private PifuMeshModels() {
     }
 
@@ -103,6 +108,7 @@ public final class PifuMeshModels {
         try {
             PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
             perId.put(model, wrapped);
+            diagnose(id, model, wrapped);
             return wrapped;
         } catch (RuntimeException error) {
             if (LOOKUP_FAILED.add(model)) {
@@ -110,6 +116,29 @@ public final class PifuMeshModels {
             }
             return null;
         }
+    }
+
+    /**
+     * 诊断（临时，排查 2026-11-30「jeb / 渡鸦 时帽子变成一张纸」）：每个 (id, base 类名) 只报一次。
+     * 关注点：base 是不是 FRAPI 模型（Continuity 的发光包装 {@code EmissiveBakedModel}）、
+     * base 有没有四边形（=0 就是"只剩几何那几片布"）、几何有没有面因为拿不到贴图被丢掉。
+     */
+    private static void diagnose(ResourceLocation id, BakedModel model, PifuMeshModel wrapped) {
+        String key = id + "|" + model.getClass().getName();
+        if (!DIAGNOSED.add(key)) {
+            return;
+        }
+        int baseQuads;
+        try {
+            baseQuads = model.getQuads(null, null, RandomSource.create()).size();
+        } catch (RuntimeException error) {
+            baseQuads = -1;
+        }
+        Vector3f fixedScale = model.getTransforms().fixed.scale;
+        LOGGER.info("[pifu] 包装诊断 {}：base={} vanillaAdapter={} baseQuad={} geoQuad={} skippedFace={} fixedScale=[{},{},{}]",
+                id, model.getClass().getSimpleName(), model.isVanillaAdapter(), baseQuads,
+                wrapped.quadCount(), wrapped.skippedFaceCount(),
+                fixedScale.x(), fixedScale.y(), fixedScale.z());
     }
 
     public static void register() {
@@ -120,6 +149,7 @@ public final class PifuMeshModels {
                     ANNOUNCED.clear();
                     LOOKUP_CACHE.clear();
                     LOOKUP_FAILED.clear();
+                    DIAGNOSED.clear();
                     MESHES = meshes;
                     if (meshes.isEmpty()) {
                         return;                                 // 没有几何文件：完全不参与，行为与以前一致

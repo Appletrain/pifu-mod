@@ -47,10 +47,14 @@ public final class PifuMeshModel implements BakedModel {
     private List<BakedQuad> mergedCache;
     private BakedQuad mergedFirstBaseQuad;
     private int mergedBaseSize = -1;
+    /** 拿不到贴图精灵而被丢掉的面数（诊断用：>0 说明几何会缺块，贴图多半没解析出来）。 */
+    private final int skippedFaces;
 
     public PifuMeshModel(BakedModel base, Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter) {
         this.base = base;
-        this.quads = build(mesh, textureGetter);
+        int[] skipped = new int[1];
+        this.quads = build(mesh, textureGetter, skipped);
+        this.skippedFaces = skipped[0];
     }
 
     /** 自建四边形的数量（真机日志用它证明几何确实被接管了）。 */
@@ -58,7 +62,12 @@ public final class PifuMeshModel implements BakedModel {
         return quads.size();
     }
 
-    private static List<BakedQuad> build(Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter) {
+    /** 被跳过的面数（贴图解析失败或精灵缺失）。 */
+    public int skippedFaceCount() {
+        return skippedFaces;
+    }
+
+    private static List<BakedQuad> build(Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter, int[] skipped) {
         List<BakedQuad> quads = new ArrayList<>();
         boolean[] swappedFlag = new boolean[1];
         for (Element element : mesh.elements()) {
@@ -67,6 +76,8 @@ public final class PifuMeshModel implements BakedModel {
                 BakedQuad quad = bakeFace(element, rotMatrix, swappedFlag, entry.getKey(), entry.getValue(), textureGetter);
                 if (quad != null) {
                     quads.add(quad);
+                } else {
+                    skipped[0]++;
                 }
             }
         }
