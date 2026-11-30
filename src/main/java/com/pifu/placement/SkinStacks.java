@@ -15,6 +15,8 @@ public final class SkinStacks {
 
     private static Method preview;
     private static Method entryOf;
+    private static Method fromEntry;
+    private static Method modelOf;
     private static boolean resolved;
     private static boolean broken;
 
@@ -33,6 +35,15 @@ public final class SkinStacks {
                 entryOf = items.getMethod("entryOf", ItemStack.class);
             } catch (NoSuchMethodException ignored) {
                 entryOf = null;
+            }
+            try {
+                Class<?> api = Class.forName("com.habitrain.lottery.api.skin.HabiSkinApi");
+                fromEntry = api.getMethod("fromEntry", String.class);
+                Class<?> definition = Class.forName("com.habitrain.lottery.api.skin.SkinDefinition");
+                modelOf = definition.getMethod("model", boolean.class);
+            } catch (Throwable ignored) {
+                fromEntry = null;
+                modelOf = null;
             }
         } catch (Throwable ex) {
             broken = true;
@@ -66,6 +77,30 @@ public final class SkinStacks {
             return value instanceof ItemStack stack ? stack : ItemStack.EMPTY;
         } catch (Throwable ex) {
             return ItemStack.EMPTY;
+        }
+    }
+
+    /**
+     * 这件皮肤自己的模型 id（{@code SkinDefinition#model(false)}），拿不到返回 {@code null}。
+     *
+     * <p>用途（2026-11-30）：摆件以前只拿"纸"去画、把换模型完全交给宿主，宿主换不上时
+     * 屏幕上就是一张纸。拿到 id 后自己查模型并显式传给 {@code ItemRenderer.render}，
+     * 与主 mod {@code BackSkinLayer} 的做法一致。</p>
+     */
+    public static net.minecraft.resources.ResourceLocation modelId(String entry) {
+        if (entry == null || entry.isEmpty() || !resolve() || fromEntry == null || modelOf == null) {
+            return null;
+        }
+        try {
+            Object optional = fromEntry.invoke(null, entry);
+            Object definition = optional instanceof Optional<?> opt ? opt.orElse(null) : optional;
+            if (definition == null) {
+                return null;
+            }
+            Object value = modelOf.invoke(definition, false);
+            return value instanceof net.minecraft.resources.ResourceLocation id ? id : null;
+        } catch (Throwable ex) {
+            return null;
         }
     }
 }

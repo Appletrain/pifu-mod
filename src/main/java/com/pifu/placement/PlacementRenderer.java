@@ -8,6 +8,9 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -35,11 +38,16 @@ public final class PlacementRenderer {
     private static final int CACHE_LIMIT = 64;
     private static final Map<String, ItemStack> STACK_CACHE = new HashMap<>();
     private static final Map<String, Integer> FAILED = new HashMap<>();
+    private static final Map<String, BakedModel> MODEL_CACHE = new HashMap<>();
 
     private PlacementRenderer() {
     }
 
     public static void render(PoseStack poseStack, MultiBufferSource buffer, int light, Player player, EntityModel<?> model) {
+        // 与正常帽子/背饰同一套隐藏条件：隐身、旁观、本能、渡鸦、伪装、官方 hideAllHats（2026-11-30）
+        if (com.pifu.client.PlacementVisibility.hidden(player)) {
+            return;
+        }
         // 自己 → 本机草稿；别人 → 服务端广播下来的那份（2026-11-15 全服同步）
         PlacementSnapshot snapshot = com.pifu.client.PlacementView.snapshotFor(player);
         if (snapshot == null || snapshot.isEmpty()) {
@@ -56,6 +64,10 @@ public final class PlacementRenderer {
             ItemStack stack = stackFor(slot);
             if (stack.isEmpty()) {
                 continue;
+            }
+            BakedModel skinModel = modelFor(slot);
+            if (skinModel == null) {
+                continue;                               // 查不到模型就不画，绝不露出"纸"
             }
             ModelPart anchor = slot.isBack() ? humanoid.body : humanoid.head;
             poseStack.pushPose();
@@ -74,9 +86,11 @@ public final class PlacementRenderer {
                 // 背饰用 FIXED 上下文（主 mod BackSkinLayer 就是这么画的，位置写在 display.fixed 里）；
                 // 帽子用 HEAD（原版帽子层 / habitrain_skins 都是 HEAD）。
                 ItemDisplayContext displayContext = slot.isBack() ? ItemDisplayContext.FIXED : ItemDisplayContext.HEAD;
-                Minecraft.getInstance().getItemRenderer().renderStatic(
-                        player, stack, displayContext, false, poseStack, buffer,
-                        player.level(), light, OverlayTexture.NO_OVERLAY, 0);
+                // 显式把皮肤自己的模型传进去（与主 mod BackSkinLayer 一致）：纸只当载体，
+                // 这样宿主换模型失败时也不会画出一张纸（2026-11-30）。
+                Minecraft.getInstance().getItemRenderer().render(
+                        stack, displayContext, false, poseStack, buffer, light,
+                        OverlayTexture.NO_OVERLAY, skinModel);
             } finally {
                 poseStack.popPose();
             }
@@ -152,5 +166,39 @@ public final class PlacementRenderer {
     public static void invalidate() {
         STACK_CACHE.clear();
         FAILED.clear();
+        MODEL_CACHE.clear();
+    }
+
+    /**
+     * 这件皮肤自己的模型（{@code SkinDefinition#model(false)} → {@code ModelManager} 查表）。
+     *
+     * <p>2026-11-30 服主反馈「jeb / 渡鸦时摆件变成一张纸」：摆件以前拿的是主 mod 的预览纸栈、
+     * 并不传模型，全靠宿主在 {@code ItemRenderer} 里换成皮肤模型；一旦那次替换失败
+     * （查表拿到 missing、或模型被别的模组包了一层），屏幕上留下的就是纸。
+     * 这里显式取模型并传给它，查不到就跳过 —— 与主 mod {@code BackSkinLayer} 一致。</p>
+     *
+     * <p>查表会经过我们的 {@code ModelManagerMeshMixin}，所以自建几何（以及头饰的
+     * {@code hats:<name>} 别名）都能命中。</p>
+     */
+    private static BakedModel modelFor(PlacementSlot slot) {
+        String key = slot.entry();
+        BakedModel cached = MODEL_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        ResourceLocation id = SkinStacks.modelId(key);
+        if (id == null) {
+            return null;
+        }
+        BakedModel model = Minecraft.getInstance().getModelManager()
+                .getModel(new ModelResourceLocation(id, "inventory"));
+        if (model == Minecraft.getInstance().getModelManager().getMissingModel()) {
+            return null;                                  // missing 不画，绝不露出纸模型
+        }
+        if (MODEL_CACHE.size() > CACHE_LIMIT) {
+            MODEL_CACHE.clear();
+        }
+        MODEL_CACHE.put(key, model);
+        return model;
     }
 }
