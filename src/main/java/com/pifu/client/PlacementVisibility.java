@@ -70,6 +70,11 @@ public final class PlacementVisibility {
         if (player.isInvisible() || player.isSpectator()) {
             return true;
         }
+        // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：帽子、背饰、自定义摆件统一跟随。
+        // 注意放在宿主身份判断之前 —— 身份解析（DisguiseIdentityBridge）里没有这两个开关的语义。
+        if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
+            return true;
+        }
         if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
             return true;
         }

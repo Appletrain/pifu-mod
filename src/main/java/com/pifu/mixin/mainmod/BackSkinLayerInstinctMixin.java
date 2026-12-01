@@ -35,6 +35,10 @@ public abstract class BackSkinLayerInstinctMixin {
         if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
             ci.cancel();
         }
+        // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：主 mod 的 back/<id> 这条线也停。
+        if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
+            ci.cancel();
+        }
         // 「隐藏原装备」开关（服主 2026-11-15）：这是官方 back/<id> 背饰那条渲染线，
         // 开关打开时必须停掉，否则原装备背饰会从主 mod 这里漏出来。
         if (com.pifu.client.PlacementView.hidesEquipped(player)) {

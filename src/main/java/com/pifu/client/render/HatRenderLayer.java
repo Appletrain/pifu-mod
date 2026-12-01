@@ -104,6 +104,12 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
          return;
       }
 
+      // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：这条背饰线也停，
+      // 和官方帽子链、我们自己的摆放、主 mod 的 back/<id> 线保持一致。
+      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
+         return;
+      }
+
       // ---- 物品来源：与上游那条渲染线同源 -------------------------------------
       ItemStack hat = ItemStack.EMPTY;
       String source = "空";

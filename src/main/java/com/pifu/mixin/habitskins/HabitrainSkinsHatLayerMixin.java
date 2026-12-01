@@ -67,6 +67,10 @@ public abstract class HabitrainSkinsHatLayerMixin {
       if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
          ci.cancel();
       }
+      // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：皮肤包这条虚拟帽子层也停。
+      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
+         ci.cancel();
+      }
       // 方案 A+D：头部有游戏实物道具 且 这顶帽子比头部大 → 不画帽子，保证道具可见
       if (com.pifu.compat.HatFade.hideForHeadItem(player)) {
          ci.cancel();

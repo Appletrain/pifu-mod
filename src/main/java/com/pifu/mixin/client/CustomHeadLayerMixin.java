@@ -46,6 +46,10 @@ public abstract class CustomHeadLayerMixin {
       if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
          ci.cancel();
       }
+      // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：原版头部层里的皮肤帽子也不画。
+      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
+         ci.cancel();
+      }
         if (BackAccessoryHeadGuard.isOwnHatInHeadSlot(entity)) {
             ci.cancel();
         }
