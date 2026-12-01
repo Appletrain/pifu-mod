@@ -72,6 +72,13 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
          return;
       }
 
+      // 2026-12-01 与宿主 BackSkinLayer 对齐：对「当前观察者」隐身的人也不画。
+      // 宿主新代码用的是 player.isInvisibleTo(viewer)，我们这条背饰线之前只判了自己的隐身标记。
+      Player localViewer = net.minecraft.client.Minecraft.getInstance().player;
+      if (localViewer != null && localViewer != entity && entity.isInvisibleTo(localViewer)) {
+         return;
+      }
+
       // 本能透视（杀手 / 多数中立的 Alt 本能）期间不画背饰：
       // 官方这时看到的是发光轮廓，皮肤细节看不清；本模组模型面数大，全体开本能是最卡的场景。
       // 判定走官方 SREClient.isInstinctEnabled()（开关：pifu.json 的 hideCosmeticsInInstinct）。

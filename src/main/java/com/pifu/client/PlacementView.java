@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import java.util.UUID;
 
 /**
  * 「这个玩家现在该显示哪一份自定义摆放」的唯一入口（2026-11-15）。
@@ -30,11 +31,22 @@ public final class PlacementView {
         if (player == null) {
             return null;
         }
+        // 2026-12-01 服主定「和主 mod 一致」：显示谁的数据由宿主的 DisguiseIdentityBridge 决定
+        //（jeb 洗牌 / 伪装 / 疯魔 / 大厅 / 固定皮肤遮蔽都在那一个入口里算完）。
+        UUID owner = player.getUUID();
+        com.pifu.compat.HostIdentityBridge.Identity identity =
+                com.pifu.compat.HostIdentityBridge.of(player);
+        if (identity != null) {
+            owner = identity.owner(player.getUUID());
+            if (owner == null) {
+                return null;   // 宿主说这个身份不该显示任何外观
+            }
+        }
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player != null && minecraft.player.getUUID().equals(player.getUUID())) {
+        if (minecraft.player != null && minecraft.player.getUUID().equals(owner)) {
             return PlacementStore.snapshot();
         }
-        return PlacementNetClient.remote(player.getUUID());
+        return PlacementNetClient.remote(owner);
     }
 
     /** 这个玩家打开了「隐藏原装备」吗。非玩家实体恒 false。 */

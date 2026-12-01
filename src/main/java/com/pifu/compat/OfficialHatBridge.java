@@ -272,6 +272,29 @@ public final class OfficialHatBridge {
     private static final java.util.Map<UUID, FollowMemo> FOLLOW_MEMO = new java.util.HashMap<>();
 
     private static ItemStack followedBackItemRaw(AbstractClientPlayer player, ItemStack current, String currentId) {
+        // 2026-12-01 服主定「和主 mod 一致」：显示谁的背饰，交给宿主的身份解析决定
+        //（jeb 洗牌 / 伪装 / 疯魔 / 大厅 / 固定皮肤遮蔽都在那一个入口里算完）。
+        com.pifu.compat.HostIdentityBridge.Identity identity =
+                com.pifu.compat.HostIdentityBridge.of(player);
+        if (identity != null) {
+            if (identity.kind() == com.pifu.compat.HostIdentityBridge.Kind.HIDDEN) {
+                return ItemStack.EMPTY;
+            }
+            UUID hostOwner = identity.owner(player.getUUID());
+            if (hostOwner == null) {
+                return ItemStack.EMPTY;
+            }
+            boolean otherOwner = !hostOwner.equals(player.getUUID());
+            String hostTarget = backIdOf(hatSkinOf(hostOwner));
+            if (hostTarget == null) {
+                // 自己是"挂身体锚点的帽子"时保持原样；别人的身份没背饰就不画（与宿主一致）
+                return otherOwner ? ItemStack.EMPTY : null;
+            }
+            if (hostTarget.equals(currentId)) {
+                return null;
+            }
+            return stackOf(hostTarget);
+        }
         // ① 官方完整显示链（jeb / 易容 / 变形 / 固定皮肤遮蔽都在里面）
         String target = backIdOf(displayedHatSkin(player));
 

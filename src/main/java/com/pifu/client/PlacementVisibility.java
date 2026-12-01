@@ -73,6 +73,14 @@ public final class PlacementVisibility {
         if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
             return true;
         }
+        // 2026-12-01 服主定「和主 mod 一致」：隐藏与否以宿主的身份解析为准
+        //（大厅 / DISGUISE（渡鸦狩猎也挂这个）/ 疯魔 / 固定皮肤遮蔽 / jeb 全部在里面）。
+        com.pifu.compat.HostIdentityBridge.Identity identity =
+                com.pifu.compat.HostIdentityBridge.of(player);
+        if (identity != null) {
+            return identity.kind() == com.pifu.compat.HostIdentityBridge.Kind.HIDDEN;
+        }
+        // 老宿主（没有身份入口）才走下面的兼容判断
         if (com.pifu.compat.OfficialHatBridge.isRavenHunting(player)) {
             return true;
         }
