@@ -1493,3 +1493,10 @@ pifu-mod/
   - **第三方素材**（Astryxion's Hats、Efikt 皮肤、CS2/TACZ 皮肤）：版权归原作者，本项目仅获「本项目内使用」授权，再分发请自行取得原作者许可。
 - 素材署名见 [`CREDITS.md`](CREDITS.md)。
 - `pifu-df-pack` 等私有素材包**不进入本仓库**。
+
+## 开发与同步规则（2026-12-07）
+
+- 本仓库云端权威为 `Appletrain/pifu-mod`（**私有**，素材协议要求，勿公开）。
+- 动手前先 `git pull --ff-only`；主 mod 见 `Appletrain/StarRail-Express-Further-modifications`，官方 SRE 见整合包 `mods\star_rail_express-*.jar`，对不上就先升级基线。
+- 每次交付：`commit` → `push origin main` → `tag` → `push tag`。
+- 规则全文见 `E:\yuanma\AGENTS.md` §10。
