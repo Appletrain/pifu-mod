@@ -856,6 +856,7 @@
   "item.hats.pifu_youmu_totem": "妖梦图腾（作者一一）",
   "screen.sre.skins.hat.pifu_youmu_totem.name": "妖梦图腾（作者一一）",
   "skin.habitrain_lottery.back.pifu_youmu_totem": "妖梦图腾（背饰）（作者一一）",
+  "skin.habitrain_lottery.back.pifu_xiaohua_totem": "小花图腾（背饰）（作者花花）",
   "item.hats.pifu_yuli_quankai": "渔力全开（作者 糯米）",
   "screen.sre.skins.hat.pifu_yuli_quankai.name": "渔力全开（作者 糯米）",
   "item.hats.pifu_milira_halo": "米莉拉光环（作者 MoAEv）",
@@ -867,5 +868,8 @@
   "item.hats.pifu_fzyj": "方舟UI眼镜（作者 元组）",
   "screen.sre.skins.hat.pifu_fzyj.name": "方舟UI眼镜（作者 元组）",
   "item.hats.pifu_kg_qitian": "齐天大圣（作者kg）",
-  "screen.sre.skins.hat.pifu_kg_qitian.name": "齐天大圣（作者kg）"
+  "screen.sre.skins.hat.pifu_kg_qitian.name": "齐天大圣（作者kg）",
+  "item.hats.pifu_xiaohua_totem": "小花图腾（花花投稿）",
+  "screen.sre.skins.hat.pifu_xiaohua_totem.name": "小花图腾（花花投稿）",
+  "screen.sre.skins.hat.pifu_xiaohua_totem.desc": "小花图腾，挂在背后的小小守护。（作者花花）"
 }

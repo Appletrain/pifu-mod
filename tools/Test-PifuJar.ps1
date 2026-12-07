@@ -373,7 +373,7 @@ try {
         'wolf_gravestone', 'ring_of_the_end', 'pifu_11_totem',
         'pifu_daimao_badge', 'pifu_fanqie_totem', 'pifu_bailuo_totem', 'pifu_succubus_tail',
         'pifu_rival_totem', 'pifu_brave_sword_back', 'pifu_laowang_totem', 'pifu_changsheng_totem', 'pifu_yuebing_totem', 'pifu_pingguo_totem', 'pifu_kg_totem',
-        'pifu_youmu_totem')
+        'pifu_youmu_totem', 'pifu_xiaohua_totem')
     $backMissingModel = @()
     $backMissingTexture = @()
     $backNoFixed = @()
@@ -1142,7 +1142,7 @@ try {
     # Convention agreed with the pack owner: a new hat is head-mounted unless the anchor is stated
     # explicitly. 2026-10-08: pifu_pod42 turned out to be a HEAD item (owner) -> it was moved out of the
     # official-back list and its torso anchor removed, so it is no longer pinned here.
-    $expectedBodyAnchors = @('backpack', 'crimson_moon_semblance', 'staff_of_homa', 'war_god_blade', 'wolf_gravestone', 'pifu_11_totem')
+    $expectedBodyAnchors = @('backpack', 'crimson_moon_semblance', 'staff_of_homa', 'war_god_blade', 'wolf_gravestone', 'pifu_11_totem', 'pifu_xiaohua_totem')
     $lostAnchors = @()
     foreach ($id in $expectedBodyAnchors) {
         if ($bodyAnchored -notcontains ($id + '.json')) { $lostAnchors += $id }

@@ -856,6 +856,7 @@
   "item.hats.pifu_youmu_totem": "Youmu Totem (by yiyi)",
   "screen.sre.skins.hat.pifu_youmu_totem.name": "Youmu Totem (by yiyi)",
   "skin.habitrain_lottery.back.pifu_youmu_totem": "Youmu Totem (Back) (by yiyi)",
+  "skin.habitrain_lottery.back.pifu_xiaohua_totem": "Little Flower Totem (Back) (by Huahua)",
   "item.hats.pifu_yuli_quankai": "Fishing Frenzy (by NuoMi)",
   "screen.sre.skins.hat.pifu_yuli_quankai.name": "Fishing Frenzy (by NuoMi)",
   "item.hats.pifu_milira_halo": "Milira Halo (by MoAEv)",
@@ -867,5 +868,8 @@
   "item.hats.pifu_fzyj": "Arknights UI Glasses (by YuanZu)",
   "screen.sre.skins.hat.pifu_fzyj.name": "Arknights UI Glasses (by YuanZu)",
   "item.hats.pifu_kg_qitian": "Qitian Dasheng",
-  "screen.sre.skins.hat.pifu_kg_qitian.name": "Qitian Dasheng"
+  "screen.sre.skins.hat.pifu_kg_qitian.name": "Qitian Dasheng",
+  "item.hats.pifu_xiaohua_totem": "Little Flower Totem",
+  "screen.sre.skins.hat.pifu_xiaohua_totem.name": "Little Flower Totem",
+  "screen.sre.skins.hat.pifu_xiaohua_totem.desc": "A little flower totem guarding your back. (by Huahua)"
 }

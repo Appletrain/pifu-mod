@@ -105,7 +105,9 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
             // 2026-10-08 新入库的挂身体饰品（back 版模型与贴图同批生成）
             "pifu_daimao_badge", "pifu_fanqie_totem", "pifu_bailuo_totem", "pifu_succubus_tail", "pifu_rival_totem", "pifu_brave_sword_back", "pifu_laowang_totem", "pifu_changsheng_totem", "pifu_yuebing_totem", "pifu_pingguo_totem", "pifu_kg_totem",
             // 2026-10-30 妖梦图腾（背饰）
-            "pifu_youmu_totem");
+            "pifu_youmu_totem",
+            // 2026-12-07 小花图腾（背饰，花花投稿）
+            "pifu_xiaohua_totem");
 
     /** 官方 back 布局的模型目录（相对资源根）。 */
     public static final String BACK_MODELS_DIR = "assets/hats/models/item/skins/back";

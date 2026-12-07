@@ -60,7 +60,7 @@ public final class SkinModelDiagnostic {
      */
     private static final List<String> BACK_ACCESSORIES = List.of(
             "backpack", "crimson_moon_semblance", "staff_of_homa", "war_god_blade", "wolf_gravestone",
-            "pifu_11_totem");
+            "pifu_11_totem", "pifu_xiaohua_totem");
 
     /** 对照组：这几顶必须是 head，用来证明读取器不是"永远返回 body"。 */
     private static final List<String> HEAD_CONTROLS = List.of("crown", "apple");
