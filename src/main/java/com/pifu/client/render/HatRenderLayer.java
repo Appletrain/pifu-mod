@@ -65,24 +65,26 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
          return;
       }
 
-      // 隐身 / 旁观时不画任何皮肤挂件。
+      boolean inWardrobePreview = com.pifu.client.compat.MainModPreview.isPreviewing(entity);
+
+      // 隐身 / 旁观时不画任何皮肤挂件（衣柜预览除外）。
       // 与主 mod 的 BackSkinLayer（`if (player.isInvisible() || player.isSpectator()) return;`）行为一致；
       // 否则"隐身但对队友可见"的玩家身上仍会挂着帽子/背饰（MC 在这种情况下会照常调用各 FeatureRenderer）。
-      if (entity.isInvisible() || entity.isSpectator()) {
+      if (!inWardrobePreview && (entity.isInvisible() || entity.isSpectator())) {
          return;
       }
 
       // 2026-12-01 与宿主 BackSkinLayer 对齐：对「当前观察者」隐身的人也不画。
       // 宿主新代码用的是 player.isInvisibleTo(viewer)，我们这条背饰线之前只判了自己的隐身标记。
       Player localViewer = net.minecraft.client.Minecraft.getInstance().player;
-      if (localViewer != null && localViewer != entity && entity.isInvisibleTo(localViewer)) {
+      if (!inWardrobePreview && localViewer != null && localViewer != entity && entity.isInvisibleTo(localViewer)) {
          return;
       }
 
       // 本能透视（杀手 / 多数中立的 Alt 本能）期间不画背饰：
       // 官方这时看到的是发光轮廓，皮肤细节看不清；本模组模型面数大，全体开本能是最卡的场景。
       // 判定走官方 SREClient.isInstinctEnabled()（开关：pifu.json 的 hideCosmeticsInInstinct）。
-      if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
+      if (!inWardrobePreview && com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
          return;
       }
 
@@ -98,15 +100,15 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
          }
       }
 
-      // 「隐藏原装备」开关（服主 2026-11-15）：打开后正常装备的帽子/背饰不再画。
+      // 「隐藏原装备」开关（服主 2026-11-15）：打开后正常装备的帽子/背饰不再画（衣柜预览除外）。
       // 必须放在上面「画摆件」之后 —— 提前 return 会把自定义摆放也吞掉。
-      if (com.pifu.client.PlacementView.hidesEquipped(entity)) {
+      if (!inWardrobePreview && com.pifu.client.PlacementView.hidesEquipped(entity)) {
          return;
       }
 
       // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：这条背饰线也停，
       // 和官方帽子链、我们自己的摆放、主 mod 的 back/<id> 线保持一致。
-      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
+      if (!inWardrobePreview && com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
          return;
       }
 
@@ -125,7 +127,7 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
             source = "头盔槽";
          }
       }
-      if (com.pifu.client.compat.MainModPreview.isOpen()) {
+      if (inWardrobePreview) {
          ItemStack previewed = com.pifu.client.compat.MainModPreview.previewedStack();
          if (!previewed.isEmpty()) {
             hat = previewed;

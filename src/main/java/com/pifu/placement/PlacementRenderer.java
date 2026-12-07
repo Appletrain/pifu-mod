@@ -190,21 +190,26 @@ public final class PlacementRenderer {
         if (id == null) {
             return null;
         }
-        // 2026-12-06 修：先按**裸 id** 向宿主要模型（SkinClient#bakedModel，与主 mod BackSkinLayer 一致）。
-        // 头饰是 context.addModels(id) 加的裸 id，没有 #inventory 变体；以前只查 MRL 变体会一直 missing
-        // → 整件摆件静默不画。MRL 那条保留作兜底（少数第三方模型只有变体）。
+        var modelManager = Minecraft.getInstance().getModelManager();
+        BakedModel missing = modelManager.getMissingModel();
+        // 优先走宿主 SkinClient.bakedModel(id)（与主 mod BackSkinLayer 完全同源：
+        // 既有物品的 hats:<name>#inventory，也覆盖独立模型 hats:item/skins/back/<name>）。
         BakedModel model = SkinStacks.bakedModel(id);
-        if (model == null) {
-            model = Minecraft.getInstance().getModelManager()
-                    .getModel(new ModelResourceLocation(id, "inventory"));
+        if (model == null || model == missing) {
+            // 兜底 1：裸 ResourceLocation 查表（FabricBakedModelManager，覆盖 back/* 与自定义皮肤模型）
+            model = modelManager.getModel(id);
         }
-        if (model == null || model == Minecraft.getInstance().getModelManager().getMissingModel()) {
+        if (model == null || model == missing) {
+            // 兜底 2：去掉 item/ 前缀再查物品 #inventory 变体（hats:item/<name> → hats:<name>#inventory）
+            String path = id.getPath();
+            if (path.startsWith("item/")) {
+                ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath(
+                        id.getNamespace(), path.substring("item/".length()));
+                model = modelManager.getModel(new ModelResourceLocation(itemId, "inventory"));
+            }
+        }
+        if (model == null || model == missing) {
             return null;                                  // missing 不画，绝不露出纸模型
-        }
-        // 裸 id 查表不经过 ModelManagerMeshMixin，这里自己补一次包装，自建几何才不会丢。
-        BakedModel wrapped = com.pifu.client.model.PifuMeshModels.wrapLookup(id, model);
-        if (wrapped != null) {
-            model = wrapped;
         }
         if (MODEL_CACHE.size() > CACHE_LIMIT) {
             MODEL_CACHE.clear();

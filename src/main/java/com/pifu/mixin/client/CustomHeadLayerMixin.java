@@ -38,25 +38,47 @@ public abstract class CustomHeadLayerMixin {
             float netHeadYaw,
             float headPitch,
             CallbackInfo ci) {
-      // 隐身 / 旁观：不画任何皮肤挂件（与主 mod BackSkinLayer 的行为对齐）
-      if (entity.isInvisible() || entity.isSpectator()) {
-         ci.cancel();
-      }
-      // 本能透视（Alt）期间不画皮肤帽子：省掉重模型的面数（开关 hideCosmeticsInInstinct）
-      if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
-         ci.cancel();
-      }
-      // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：原版头部层里的皮肤帽子也不画。
-      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
-         ci.cancel();
-      }
+        net.minecraft.world.item.ItemStack headStack =
+                entity.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+        boolean isSkinHat = com.pifu.client.PlacementView.isEquippedSkinHat(headStack);
+        // 非皮肤帽子（地图里的隐身装饰盔甲架、南瓜、原版头颅/方块等）本模组一律放行，绝不误伤。
+        if (!isSkinHat) {
+            return;
+        }
+        // 衣柜/仓库 3D 预览：头盔槽里放的是当前选中的预览皮肤（非世界内穿戴状态），
+        // 只保留挂身体背饰的防双份头部拦截，不套用隐身/本能/隐藏帽子/隐藏原装备等世界过滤规则。
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(entity)) {
+            if (BackAccessoryHeadGuard.isOwnHatInHeadSlot(entity)) {
+                ci.cancel();
+            }
+            return;
+        }
+        // 隐身 / 旁观：旁观者一律隐藏；对当前观察者不可见时隐藏；本模组 hats: 命名空间帽子隐身即隐藏，
+        // 其余扩展（如 habitrain_skins 支持对队友 15% 半透明渲染）在观察者可见时放行给对方自行处理。
+        net.minecraft.world.entity.player.Player localViewer = net.minecraft.client.Minecraft.getInstance().player;
+        boolean invisibleToViewer = localViewer != null && entity.isInvisibleTo(localViewer);
+        boolean isPifuHat = "hats".equals(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getKey(headStack.getItem()).getNamespace());
+        if (entity.isSpectator() || invisibleToViewer || (isPifuHat && entity.isInvisible())) {
+            ci.cancel();
+            return;
+        }
+        // 本能透视（Alt）期间不画皮肤帽子：省掉重模型的面数（开关 hideCosmeticsInInstinct）
+        if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
+            ci.cancel();
+            return;
+        }
+        // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：原版头部层里的皮肤帽子也不画。
+        if (com.pifu.compat.OfficialHatsConfig.hiddenFor(entity)) {
+            ci.cancel();
+            return;
+        }
         if (BackAccessoryHeadGuard.isOwnHatInHeadSlot(entity)) {
             ci.cancel();
+            return;
         }
         // 「隐藏原装备」开关（服主 2026-11-15）：打开后头部槽位里的皮肤帽子也不画。
-        // 只认皮肤帽子（hats: 命名空间 / 主 mod 的 hat、back 条目），南瓜、头颅、普通盔甲照常显示。
-        if (com.pifu.client.PlacementView.hidesEquipped(entity)
-                && com.pifu.client.PlacementView.isEquippedSkinHat(entity.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD))) {
+        if (com.pifu.client.PlacementView.hidesEquipped(entity)) {
             ci.cancel();
         }
     }

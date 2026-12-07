@@ -1,35 +1,77 @@
 package com.pifu.client.tacz;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
 
 /**
- * Hides the vanilla / First-Person-Model arms while a bone driven MCS knife is held.
+ * Hides the First-Person-Model world-body arms while a bone driven MCS weapon is held.
  *
  * <p>{@code FirstPersonArmsMixin} flips this on at the head of {@code PlayerRenderer.render}
- * (only in first person, only for the local player, only while holding a pifu_mcs_* knife) and
- * flips it off at return.</p>
- *
- * <p>Since 1.21.1 {@code ModelPart} has two {@code render} overloads (4 args and 5 args with a
- * colour) and the player model goes through the 5 arg one, cancelling the 4 arg method is not
- * enough. Toggling {@link ModelPart#visible} works for both: the 5 arg render returns early when
- * {@code visible} is false, and it also drops the sleeves because the child parts are never
- * visited.</p>
- *
- * <p>The arm that stays on screen is the one our own {@code McsKnifeRenderer} draws from the
- * rig's {@code righthand_pos} / {@code lefthand_pos} bones - the same approach as the
- * habitrain_skins MCS knife skins.</p>
+ * ONLY during an active {@code firstperson} mod first-person player body pass (never inside GUI
+ * 3D entity previews such as {@code SkinWardrobeScreen}, {@code InventoryScreen}, or
+ * {@code PlacementScreen}) and restores visibility at return.</p>
  */
 public final class FirstPersonArms {
 
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("pifu/tacz");
+    private static final boolean FIRSTPERSON_LOADED = FabricLoader.getInstance().isModLoaded("firstperson");
+    private static final MethodHandle FPM_ENABLED = resolveApiBoolean("isEnabled");
+    private static final MethodHandle FPM_RENDERING_PLAYER = resolveApiBoolean("isRenderingPlayer");
+
     private static volatile ModelPart[] hidden;
     private static boolean[] savedVisible;
     private static int depth;
     private static int suspendDepth;
-    private static long logAt;
 
     private FirstPersonArms() {
+    }
+
+    /**
+     * Returns {@code true} strictly when {@code firstperson} is actively rendering the local
+     * player's body in the world in first-person camera — never during GUI paperdoll / wardrobe
+     * previews (where {@code FirstPersonAPI#isRenderingPlayer()} is {@code false}).
+     */
+    public static boolean isFirstPersonBodyPass(AbstractClientPlayer player) {
+        if (!FIRSTPERSON_LOADED || player == null) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (player != mc.player || !mc.options.getCameraType().isFirstPerson()) {
+            return false;
+        }
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(player)
+                || mc.screen instanceof com.pifu.client.gui.PlacementScreen) {
+            return false;
+        }
+        return invokeFlag(FPM_ENABLED) && invokeFlag(FPM_RENDERING_PLAYER);
+    }
+
+    private static MethodHandle resolveApiBoolean(String methodName) {
+        if (!FIRSTPERSON_LOADED) {
+            return null;
+        }
+        try {
+            Class<?> api = Class.forName("dev.tr7zw.firstperson.api.FirstPersonAPI");
+            return MethodHandles.publicLookup().findStatic(api, methodName, MethodType.methodType(boolean.class));
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return null;
+        }
+    }
+
+    private static boolean invokeFlag(MethodHandle handle) {
+        if (handle == null) {
+            return false;
+        }
+        try {
+            return (boolean) handle.invokeExact();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /** Lets our own renderer draw the arm mesh while the vanilla pass stays hidden. */
@@ -51,12 +93,15 @@ public final class FirstPersonArms {
         }
         ModelPart right = model.rightArm;
         ModelPart left = model.leftArm;
-        savedVisible = new boolean[]{right.visible, left.visible};
+        ModelPart rightSleeve = model.rightSleeve;
+        ModelPart leftSleeve = model.leftSleeve;
+        savedVisible = new boolean[]{right.visible, left.visible, rightSleeve.visible, leftSleeve.visible};
         right.visible = false;
         left.visible = false;
-        hidden = new ModelPart[]{right, left};
+        rightSleeve.visible = false;
+        leftSleeve.visible = false;
+        hidden = new ModelPart[]{right, left, rightSleeve, leftSleeve};
         depth = 1;
-        trace("begin");
     }
 
     public static void end() {
@@ -69,8 +114,9 @@ public final class FirstPersonArms {
         ModelPart[] arms = hidden;
         boolean[] saved = savedVisible;
         if (arms != null && saved != null) {
-            arms[0].visible = saved[0];
-            arms[1].visible = saved[1];
+            for (int i = 0, n = Math.min(arms.length, saved.length); i < n; i++) {
+                arms[i].visible = saved[i];
+            }
         }
         hidden = null;
         savedVisible = null;
@@ -82,15 +128,6 @@ public final class FirstPersonArms {
         return hidden != null;
     }
 
-    private static void trace(String what) {
-        long now = System.currentTimeMillis();
-        if (now - logAt < 2000L) {
-            return;
-        }
-        logAt = now;
-        LOGGER.info("tacz: arms {} hiding={} suspend={}", what, hidden != null, suspendDepth);
-    }
-
     public static boolean shouldHide(ModelPart part) {
         if (suspendDepth > 0) {
             return false;
@@ -99,6 +136,11 @@ public final class FirstPersonArms {
         if (arms == null) {
             return false;
         }
-        return part == arms[0] || part == arms[1];
+        for (int i = 0; i < arms.length; i++) {
+            if (part == arms[i]) {
+                return true;
+            }
+        }
+        return false;
     }
 }

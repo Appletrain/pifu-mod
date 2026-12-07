@@ -122,14 +122,18 @@ public final class BackAccessoryHeadGuard {
      *
      * <p>物品渲染入口的拦截必须让开这一段，否则会把自己那份正确的躯干渲染也取消掉。</p>
      */
-    private static boolean renderingOurselves;
+    private static int renderDepth;
 
     public static void setRenderingOurselves(boolean value) {
-        renderingOurselves = value;
+        if (value) {
+            renderDepth++;
+        } else if (renderDepth > 0) {
+            renderDepth--;
+        }
     }
 
     public static boolean isRenderingOurselves() {
-        return renderingOurselves;
+        return renderDepth > 0;
     }
 
     private static void logOnce(Throwable t) {

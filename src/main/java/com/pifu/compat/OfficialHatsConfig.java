@@ -23,7 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
  */
 public final class OfficialHatsConfig {
 
-    private static Object config;
+    private static java.lang.reflect.Method instanceMethod;
     private static Field hideAllHatsField;
     private static Field showOwnHatOnlyField;
     private static boolean failed;
@@ -37,6 +37,12 @@ public final class OfficialHatsConfig {
 
     /** 这个玩家的帽子 / 背饰 / 自定义摆放该不该画（按官方两个开关）。 */
     public static boolean hiddenFor(LivingEntity entity) {
+        // 衣柜/仓库 3D 预览里 PlayerPreview 会临时把 SREClientConfig.hideAllHats 置为 true 来压制已穿戴的虚拟帽层，
+        // 以便由原版 CustomHeadLayer 单独画出正在预览的帽子。此处必须在触发每 tick 缓存更新（roll）之前直接放行：
+        // 既保证预览界面永远可见，也防止临时标志污染本 tick 的全局缓存。
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(entity)) {
+            return false;
+        }
         roll();
         if (cachedHideAll) {
             return true;
@@ -58,7 +64,7 @@ public final class OfficialHatsConfig {
 
     /** 断线 / 换存档时清缓存（配置对象可能被重建）。 */
     public static void clearCache() {
-        config = null;
+        instanceMethod = null;
         hideAllHatsField = null;
         showOwnHatOnlyField = null;
         failed = false;
@@ -69,20 +75,17 @@ public final class OfficialHatsConfig {
 
     private static void roll() {
         long now = com.pifu.client.TickCache.now();
-        if (now == cachedTick) {
+        if (now != Long.MIN_VALUE && now == cachedTick) {
             return;
         }
         cachedTick = now;
-        cachedHideAll = read(hideAllHatsField());
-        cachedOwnOnly = read(showOwnHatOnlyField());
+        Object current = instance();
+        cachedHideAll = read(current, hideAllHatsField(current));
+        cachedOwnOnly = read(current, showOwnHatOnlyField(current));
     }
 
-    private static boolean read(Field field) {
-        if (failed || field == null) {
-            return false;
-        }
-        Object instance = instance();
-        if (instance == null) {
+    private static boolean read(Object instance, Field field) {
+        if (failed || instance == null || field == null) {
             return false;
         }
         try {
@@ -98,13 +101,13 @@ public final class OfficialHatsConfig {
         if (failed) {
             return null;
         }
-        if (config != null) {
-            return config;
-        }
         try {
-            Class<?> type = Class.forName("io.wifi.starrailexpress.SREClientConfig");
-            config = type.getMethod("instance").invoke(null);
-            return config;
+            if (instanceMethod == null) {
+                Class<?> type = Class.forName("io.wifi.starrailexpress.SREClientConfig");
+                instanceMethod = type.getMethod("instance");
+            }
+            // 每 tick 取最新实例：AutoConfig.load() 会替换 SREClientConfig 对象，绝不缓存旧实例。
+            return instanceMethod.invoke(null);
         } catch (Throwable error) {
             failed = true;
             com.pifu.Hats.LOGGER.debug("[pifu] 官方 SREClientConfig 不可用（正常：没装或改了名）：{}",
@@ -113,22 +116,21 @@ public final class OfficialHatsConfig {
         }
     }
 
-    private static Field hideAllHatsField() {
-        if (hideAllHatsField == null && !failed) {
-            hideAllHatsField = field("hideAllHats");
+    private static Field hideAllHatsField(Object instance) {
+        if (hideAllHatsField == null && !failed && instance != null) {
+            hideAllHatsField = field(instance, "hideAllHats");
         }
         return hideAllHatsField;
     }
 
-    private static Field showOwnHatOnlyField() {
-        if (showOwnHatOnlyField == null && !failed) {
-            showOwnHatOnlyField = field("showOwnHatOnly");
+    private static Field showOwnHatOnlyField(Object instance) {
+        if (showOwnHatOnlyField == null && !failed && instance != null) {
+            showOwnHatOnlyField = field(instance, "showOwnHatOnly");
         }
         return showOwnHatOnlyField;
     }
 
-    private static Field field(String name) {
-        Object instance = instance();
+    private static Field field(Object instance, String name) {
         if (instance == null) {
             return null;
         }

@@ -246,9 +246,13 @@ public class PlacementScreen extends Screen {
                 return;
             }
         }
-        PlacementStore.set(this.selectedSlot, PlacementSlot.fromDefaults(kind, id));
         String reason = PlacementRules.rejectReason(kind, id);
-        this.setStatus(reason == null ? "" : reason, reason != null);
+        if (reason != null && !reason.isEmpty()) {
+            this.setStatus(reason, true);
+            return;
+        }
+        PlacementStore.set(this.selectedSlot, PlacementSlot.fromDefaults(kind, id));
+        this.setStatus("", false);
         this.refresh();
     }
 
@@ -613,6 +617,14 @@ public class PlacementScreen extends Screen {
         String kind = entry.substring(0, slash);
         String id = entry.substring(slash + 1);
         String prefix = "back".equals(kind) ? "背饰 · " : "帽子 · ";
+        String primaryKey = "skin.habitrain_lottery." + kind + "." + id;
+        if (net.minecraft.client.resources.language.I18n.exists(primaryKey)) {
+            return prefix + net.minecraft.client.resources.language.I18n.get(primaryKey);
+        }
+        String legacyKey = "screen.sre.skins." + kind + "." + id + ".name";
+        if (net.minecraft.client.resources.language.I18n.exists(legacyKey)) {
+            return prefix + net.minecraft.client.resources.language.I18n.get(legacyKey);
+        }
         return prefix + id;
     }
 

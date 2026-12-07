@@ -35,11 +35,11 @@ public abstract class McsKnifeInHandMixin {
                 return;
             }
             if (hand == InteractionHand.MAIN_HAND) {
-                if (McsKnifeRenderer.renderFirstPerson(mainHand, poseStack, packedLight, partialTicks)) {
+                if (McsKnifeRenderer.renderFirstPerson(mainHand, poseStack, bufferSource, packedLight, partialTicks)) {
                     ci.cancel();
                 }
-            } else if (stack.isEmpty()) {
-                // 主手是刀时不再画空着的左手
+            } else if (stack.isEmpty() && McsKnifeAssets.entryOf(mainHand) != null) {
+                // 主手是刀且骨骼模型可用时不再画空着的左手
                 ci.cancel();
             }
         } catch (Throwable throwable) {
@@ -53,7 +53,12 @@ public abstract class McsKnifeInHandMixin {
     @Inject(method = "renderPlayerArm", at = @At("HEAD"), cancellable = true)
     private void pifu$hideVanillaArm(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
             float equipProgress, float swingProgress, HumanoidArm arm, CallbackInfo ci) {
-        try {            ItemStack mainHand = Minecraft.getInstance().player.getMainHandItem();
+        try {
+            var player = Minecraft.getInstance().player;
+            if (player == null) {
+                return;
+            }
+            ItemStack mainHand = player.getMainHandItem();
             // 只有"确实由我们画手臂"时才取消原版手臂；资源加载失败就保留原版，避免空手。
             if (McsKnifeAssets.skinIdOf(mainHand) != null && McsKnifeAssets.entryOf(mainHand) != null) {
                 ci.cancel();

@@ -29,7 +29,7 @@ public abstract class McsKnifeItemRendererMixin {
     private void pifu$renderMcsKnife(ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack poseStack,
             MultiBufferSource bufferSource, int light, int overlay, BakedModel baseModel, CallbackInfo ci) {
         try {
-            if (McsKnifeRenderer.renderWorld(stack, context, poseStack, light, overlay)) {
+            if (McsKnifeRenderer.renderWorld(stack, context, poseStack, bufferSource, light, overlay)) {
                 ci.cancel();
             }
         } catch (Throwable throwable) {

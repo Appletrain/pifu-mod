@@ -1,15 +1,1 @@
-{
- "skins": [
-  {
-   "id": "pifu_yzm64",
-   "type": "revolver",
-   "geo": "pifu_yzm64",
-   "anim": "pifu_yzm64",
-   "display": "pifu_yzm64",
-   "thirdPerson": "node",
-   "reticle": "starrailexpress:textures/gui/reticle_yzm64.png",
-   "nameZh": "YZM-64（作者 元组）",
-   "nameEn": "YZM-64 (by YuanZu)"
-  }
- ]
-}
+{"skins":[{"id":"pifu_yzm64","type":"revolver","geo":"pifu_yzm64","anim":"pifu_yzm64","display":"pifu_yzm64","thirdPerson":"node","reticle":"starrailexpress:textures/gui/reticle_yzm64.png","nameZh":"YZM-64（作者 元组）","nameEn":"YZM-64 (by YuanZu)"}]}

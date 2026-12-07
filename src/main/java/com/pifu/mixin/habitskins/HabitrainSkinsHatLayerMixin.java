@@ -59,32 +59,41 @@ public abstract class HabitrainSkinsHatLayerMixin {
             float netHeadYaw,
             float headPitch,
             CallbackInfo ci) {
-      // 隐身 / 旁观：不画任何皮肤挂件（与主 mod BackSkinLayer 的行为对齐）
-      if (player.isInvisible() || player.isSpectator()) {
-         ci.cancel();
-      }
-      // 本能透视（Alt）期间不画皮肤帽子/背饰：省掉重模型的面数（开关 hideCosmeticsInInstinct）
-      if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
-         ci.cancel();
-      }
-      // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：皮肤包这条虚拟帽子层也停。
-      if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
-         ci.cancel();
-      }
-      // 方案 A+D：头部有游戏实物道具 且 这顶帽子比头部大 → 不画帽子，保证道具可见
-      if (com.pifu.compat.HatFade.hideForHeadItem(player)) {
-         ci.cancel();
-      }
-        // 2026-10-07 架构收敛（真机纠正）：本模组**不再画头饰**，世界里画头饰的是上游那条线
-        // —— 很可能就是这一条（皮肤包 HatPlayerLayer，用主 mod 换过模型的物品栈）。
-        // 所以这里**只**为背饰取消（背饰由本模组画在躯干上），头饰一律放行；
-        // 曾经的 isDrawnByThisMod（"我们这帧会画就取消对方"）已删除：我们那一份不存在了，
-        // 再取消就等于"没人画"（服主实测：头饰装备后世界里不显示、预览正常）。
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(player)) {
+            return;
+        }
+        ItemStack hostStack = com.pifu.client.compat.HostHatClientStack.resolve(player);
+        boolean isPifuHat = !hostStack.isEmpty() && "hats".equals(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getKey(hostStack.getItem()).getNamespace());
+        net.minecraft.world.entity.player.Player localViewer = net.minecraft.client.Minecraft.getInstance().player;
+        boolean invisibleToViewer = localViewer != null && player.isInvisibleTo(localViewer);
+        // 旁观或对当前观察者不可见时隐藏；本模组 hats: 帽子隐身即隐藏，
+        // habitrain_skins 自己的帽子对队友/旁观可见时放行由对方绘制 15% 半透明效果。
+        if (player.isSpectator() || invisibleToViewer || (isPifuHat && player.isInvisible())) {
+            ci.cancel();
+            return;
+        }
+        // 本能透视（Alt）期间不画皮肤帽子/背饰：省掉重模型的面数（开关 hideCosmeticsInInstinct）
+        if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
+            ci.cancel();
+            return;
+        }
+        // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：皮肤包这条虚拟帽子层也停。
+        if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
+            ci.cancel();
+            return;
+        }
+        // 方案 A：头部有游戏实物道具 → 不画帽子，保证道具可见
+        if (com.pifu.compat.HatFade.hideForHeadItem(player)) {
+            ci.cancel();
+            return;
+        }
+        // 2026-10-07 架构收敛（真机纠正）：只为背饰取消，头饰放行。
         boolean bodyAccessory = BackAccessoryHeadGuard.isBodyAccessoryEntity(player)
-                || BackAccessoryHeadGuard.isBodyAccessory(
-                        com.pifu.client.compat.HostHatClientStack.resolve(player));
+                || BackAccessoryHeadGuard.isBodyAccessory(hostStack);
         if (bodyAccessory) {
             ci.cancel();
+            return;
         }
         // 「隐藏原装备」开关（服主 2026-11-15）：这条线画的是皮肤包/SRE 的虚拟帽子，
         // 开关打开时一并停掉，否则原装备帽子会从这条线漏出来。

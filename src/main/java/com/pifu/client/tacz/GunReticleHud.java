@@ -33,7 +33,6 @@ public final class GunReticleHud {
     public static void register() {
         HudRenderCallback.EVENT.register((graphics, tickDelta) -> {
             ResourceLocation reticle = activeReticle();
-            crosshairSuppressed = reticle != null;
             if (reticle == null) {
                 return;
             }
@@ -41,14 +40,15 @@ public final class GunReticleHud {
         });
     }
 
-    /** 原版准星要不要让位（只有正在持带准星的枪皮时为 true）。 */
+    /** 原版准星要不要让位（实时判定，消除切枪首帧延迟）。 */
     public static boolean suppressesVanillaCrosshair() {
-        return crosshairSuppressed;
+        return activeReticle() != null;
     }
 
     private static ResourceLocation activeReticle() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.options.hideGui) {
+        if (minecraft.player == null || minecraft.options.hideGui
+                || minecraft.player.isSpectator() || minecraft.screen != null) {
             return null;
         }
         // 第三人称/旁观者视角不画准星（服主 2026-11-14 反馈：F5 之后准星还在屏幕上）。
@@ -79,6 +79,7 @@ public final class GunReticleHud {
         int screenHeight = minecraft.getWindow().getGuiScaledHeight();
         int x = (screenWidth - width) / 2;
         int y = (screenHeight - height) / 2;
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         graphics.blit(reticle, x, y, 0.0f, 0.0f, width, height, width, height);
     }
 

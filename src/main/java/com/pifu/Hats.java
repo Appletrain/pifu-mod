@@ -36,18 +36,23 @@ public class Hats implements ModInitializer {
       // 主 mod <1.1.51 时这 11 顶仍以 hat 注册，迁移自动不生效。
       net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK
               .register(com.pifu.compat.BackSkinMigration::tick);
+      net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT
+              .register((handler, server) -> com.pifu.compat.BackSkinMigration.forget(handler.getPlayer().getUUID()));
+      ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+         com.pifu.compat.BackSkinMigration.clear();
+         CratePoolAutoConfig.resetForServerStop();
+         com.pifu.placement.PlacementServer.resetForServerStop();
+      });
       ServerLifecycleEvents.SERVER_STARTING.register(this::onServerStarting);
-      // 自定义摆放的网络类型（两端都要登记；服务端接收器只在 dedicated server 上注册）
+      // 自定义摆放的网络类型与服务端接收器（独立服务端及单人/局域网集成服务端均启用）
       com.pifu.placement.net.PlacementNet.registerPayloads();
       // 服务端配置（config/pifu-server.json，2026-11-20）：先加载一次，文件不存在就写默认值，
       // 这样服主开服后能直接看到要改哪个键。
       com.pifu.compat.ServerConfig.load();
-      if (net.fabricmc.loader.api.FabricLoader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER) {
-         com.pifu.placement.PlacementServer.register();
-         LOGGER.info("pifu 自定义摆放：服务端同步已启用（数据存 world/data/pifu_placements.dat）。");
-         LOGGER.info("pifu 服务端配置：placementUncapped={}（config/pifu-server.json）",
-                 com.pifu.compat.ServerConfig.placementUncapped());
-      }
+      com.pifu.placement.PlacementServer.register();
+      LOGGER.info("pifu 自定义摆放：服务端同步已启用（数据存 world/data/pifu_placements.dat）。");
+      LOGGER.info("pifu 服务端配置：placementUncapped={}（config/pifu-server.json）",
+              com.pifu.compat.ServerConfig.placementUncapped());
       // 2026-10-07 架构收敛：自家那套"第二套机制"已整批删除 ——
       //   自家网络通道、自家渲染状态（HatPart*）、衣柜镜像（HabiEquipBridge）、自家存档与解锁、
       //   登录回灌/重生复制、自建帽子界面、SRE 桥（SreHatRules/HatHidingSwitch/…）。

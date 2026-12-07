@@ -1,7 +1,1 @@
-{
-  "parent": "wathe:item/revolver",
-  "textures": {
-    "particle": "starrailexpress:item/skins/revolver/efikt_ice",
-    "layer0": "starrailexpress:item/skins/revolver/efikt_ice"
-  }
-}
+{"parent":"wathe:item/revolver","textures":{"particle":"starrailexpress:item/skins/revolver/efikt_ice","layer0":"starrailexpress:item/skins/revolver/efikt_ice"}}

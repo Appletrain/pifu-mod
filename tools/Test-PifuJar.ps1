@@ -185,7 +185,7 @@ try {
     # together with SreHatRules / HatHidingSwitch -- the main mod takes over the SRE skin screen itself.
     Check 'mixins list no longer ships the retired SRE config' (-not ($mixins -contains 'pifu.sre.mixins.json')) ($mixins -join ',')
 
-    Check 'depends on habitrain_lottery >= 1.1.43' ($mod.depends.habitrain_lottery -eq '>=1.1.43') ("depends=" + $mod.depends.habitrain_lottery)
+    Check 'depends on habitrain_lottery >= 1.1.66' ($mod.depends.habitrain_lottery -eq '>=1.1.66') ("depends=" + $mod.depends.habitrain_lottery)
     Check 'depends on habitrain_lottery_skin_api alias' ($mod.depends.habitrain_lottery_skin_api -eq '*') ("alias=" + $mod.depends.habitrain_lottery_skin_api)
     Check 'depends on minecraft 1.21.1' ($mod.depends.minecraft -eq '1.21.1') ("minecraft=" + $mod.depends.minecraft)
     Check 'skin_api custom version is 3' ([int]$mod.custom.'habitrain_lottery:skin_api'.version -eq 3) ("version=" + $mod.custom.'habitrain_lottery:skin_api'.version)
@@ -556,7 +556,11 @@ try {
     # 2026-11-14: pifu_marlin_rifle (MoAEv's lever-action rifle) ships its OWN first-person pose
     # (translation [-2.25,5.25,3.25] / scale 0.5), which is deliberately different from its third
     # person pose -- the author positioned it for a long rifle, so both slots stay verbatim.
-    $ownerPosedIds = @('pifu_awp', 'pifu_brave_sword', 'pifu_left_turn_sign', 'pifu_marlin_rifle')
+    $ownerPosedIds = @('pifu_awp', 'pifu_brave_sword', 'pifu_left_turn_sign', 'pifu_marlin_rifle',
+        # 2026-12-07: the optimisation pass added explicit first/third person poses for these two
+        # non-knife weapons (they previously had no display block at all). Both slots are kept
+        # verbatim from that export, so the pose comparison is skipped for them.
+        'pifu_green_feather_racket', 'pifu_chemical_grenade')
     # 2026-11-08: bone-driven (tacz class) skins take their in-hand pose from OUR renderer, not from
     # display.* -- display only drives the 2D icon there. The MCS2 set (pifu_mcs_*) always was like
     # that; the DeltaForce melee set (pifu_df_*) is the same kind of pack (TaCZ six-node rig), so it

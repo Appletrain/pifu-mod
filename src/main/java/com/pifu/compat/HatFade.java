@@ -27,9 +27,8 @@ public final class HatFade {
         if (head.isEmpty()) {
             return false;                       // 没戴头部实物 → 正常显示
         }
-        var key = BuiltInRegistries.ITEM.getKey(head.getItem());
-        if (key != null && "hats".equals(key.getNamespace())) {
-            return false;                       // 头部物品本身就是皮肤帽 → 正常显示
+        if (com.pifu.client.PlacementView.isEquippedSkinHat(head)) {
+            return false;                       // 头部物品本身就是皮肤帽（含 hats: 与其它皮肤扩展）→ 正常显示
         }
         return true;                            // 有实物道具 → 隐藏皮肤帽子
     }

@@ -7,6 +7,7 @@ import com.pifu.knife.client.model.bedrock.BedrockPart;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.ItemTransform;
 import net.minecraft.util.Mth;
@@ -54,6 +55,12 @@ public final class McsKnifeRenderer {
         return animator;
     }
 
+    /** 断线或切换世界时清空每个持有者的动画状态，避免新实体 tickCount 归零后时间戳倒退。 */
+    public static void clearTracks() {
+        TRACKS.clear();
+        animator = null;
+    }
+
     /**
      * 世界内（第三人称 / 展示框 / 地面）渲染。成功接管返回 true，调用方应取消原版渲染。
      *
@@ -69,6 +76,11 @@ public final class McsKnifeRenderer {
      */
     public static boolean renderWorld(ItemStack stack, ItemDisplayContext context, PoseStack poseStack, int light,
             int overlay) {
+        return renderWorld(stack, context, poseStack, null, light, overlay);
+    }
+
+    public static boolean renderWorld(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
+            MultiBufferSource bufferSource, int light, int overlay) {
         if (context.firstPerson() || context == ItemDisplayContext.GUI || context == ItemDisplayContext.HEAD) {
             return false;
         }
@@ -114,7 +126,7 @@ public final class McsKnifeRenderer {
                 applyTweak(poseStack, perSkin[0], perSkin[1], perSkin[2],
                         perSkin[3], perSkin[4], perSkin[5], perSkin[6]);
             }
-            model.render(poseStack, context, entry.renderType(), light, overlay);
+            model.render(poseStack, bufferSource, context, entry.renderType(), light, overlay);
             logTakeover(false, context, entry.id());
         } finally {
             model.restoreThirdPersonBones();
@@ -197,6 +209,11 @@ public final class McsKnifeRenderer {
     }
 
     public static boolean renderFirstPerson(ItemStack stack, PoseStack poseStack, int light, float partialTick) {
+        return renderFirstPerson(stack, poseStack, null, light, partialTick);
+    }
+
+    public static boolean renderFirstPerson(ItemStack stack, PoseStack poseStack, MultiBufferSource bufferSource,
+            int light, float partialTick) {
         McsKnifeAssets.Entry entry = McsKnifeAssets.entryOf(stack);
         if (entry == null) {
             return false;
@@ -209,7 +226,7 @@ public final class McsKnifeRenderer {
         try {
             applyFirstPersonPose(poseStack, model);
             applyPose(model, entry, partialTick);
-            model.render(poseStack, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
+            model.render(poseStack, bufferSource, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
                     entry.renderType(), light, overlay());
             logTakeover(true, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, entry.id());
         } finally {
@@ -456,12 +473,16 @@ public final class McsKnifeRenderer {
     private static Clipboard pickMainClip(McsKnifeAssets.Entry entry, LivingEntity holder, float partialTick) {
         double now = (holder.tickCount + partialTick) / 20.0;
         ChargeTrack track = track(holder);
-        // 换刀 = 换皮肤，或者"这把刀刚从别处切回来"（上一帧没渲染它 → 中间有 >0.25s 的空档）。
-        // 作者状态机在 INPUT_DRAW 时播 draw，所以每次重新拿在手上都要播一次。
+        // 换刀 = 换皮肤，或者"这把刀刚从别处切回来"（上一帧没渲染它 → 中间有 >0.25s 的空档），
+        // 或者重生/切维导致 holder.tickCount 归零（now 倒退小于上次起点时刻）。
         long nowNanos = System.nanoTime();
         boolean reappeared = track.lastRenderNanos != 0L && nowNanos - track.lastRenderNanos > 250_000_000L;
+        boolean clockReset = (track.drawStart > Double.NEGATIVE_INFINITY && now < track.drawStart)
+                || (track.swinging && now < track.swingStart)
+                || (track.releaseStart > Double.NEGATIVE_INFINITY && now < track.releaseStart)
+                || (track.recoilStart > Double.NEGATIVE_INFINITY && now < track.recoilStart);
         track.lastRenderNanos = nowNanos;
-        if (!entry.id().equals(track.lastSkin) || reappeared) {
+        if (!entry.id().equals(track.lastSkin) || reappeared || clockReset) {
             track.lastSkin = entry.id();
             track.drawStart = now;
             // 双形态皮肤：作者状态机在 initialize 里 math.random(0,1) 抽一次形态，这里同样"拿出来时抽"。

@@ -43,7 +43,8 @@ public abstract class ScreenPlacementButtonMixin {
             com.pifu.client.gui.PifuStyleButton button = new com.pifu.client.gui.PifuStyleButton(
                     0, 0, BUTTON_W, BUTTON_H, Component.literal("自定义摆放"),
                     b -> com.pifu.client.PlacementClient.open());
-            button.withTooltip(Component.literal("最多 3 个附加栏位：放帽子或背饰，并调整它们的位置（F7 也能打开）"));
+            button.withTooltip(Component.literal("最多 " + com.pifu.placement.PlacementSnapshot.SLOT_COUNT
+                    + " 个附加栏位：放帽子或背饰，并调整它们的位置（F7 也能打开）"));
 
             AbstractWidget anchor = findBackButton(screen);
             int x;

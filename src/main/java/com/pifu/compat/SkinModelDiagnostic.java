@@ -59,7 +59,7 @@ public final class SkinModelDiagnostic {
      * 证明线上 jar 里的锚点确实被读到了，而不是只在源码树里。
      */
     private static final List<String> BACK_ACCESSORIES = List.of(
-            "backpack", "crimson_moon_semblance", "staff_of_homa", "war_god_blade", "wolf_gravestone", "pifu_pod42",
+            "backpack", "crimson_moon_semblance", "staff_of_homa", "war_god_blade", "wolf_gravestone",
             "pifu_11_totem");
 
     /** 对照组：这几顶必须是 head，用来证明读取器不是"永远返回 body"。 */
@@ -69,6 +69,7 @@ public final class SkinModelDiagnostic {
     private static boolean failureLogged;
     private static String lastReport = "";
     private static String lastAnchorReport = "";
+    private static Object lastCheckedMissingModel;
     private static int ticks;
 
     private SkinModelDiagnostic() {
@@ -87,7 +88,13 @@ public final class SkinModelDiagnostic {
             ticks = 0;
             // 只在真的进过世界之后才检查：主菜单里模型烘焙还没结束（或又开始了），查出来的结果会是
             // 满屏"不可用"，与衣柜不一致，只会误导人。
-            if (Minecraft.getInstance().level != null) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null && mc.getOverlay() == null && mc.getModelManager() != null) {
+                Object currentMissing = mc.getModelManager().getMissingModel();
+                if (currentMissing == lastCheckedMissingModel) {
+                    return;
+                }
+                lastCheckedMissingModel = currentMissing;
                 report("定时复检");
                 reportAnchors();
             }

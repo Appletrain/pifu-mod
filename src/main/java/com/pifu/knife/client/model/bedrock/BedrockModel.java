@@ -282,24 +282,54 @@ public class BedrockModel {
         return this.indexBones.get(name);
     }
 
+    protected MultiBufferSource activeBufferSource;
+
+    public MultiBufferSource activeBufferSource() {
+        return this.activeBufferSource;
+    }
+
     public void render(PoseStack matrixStack, ItemDisplayContext transformType, RenderType renderType, int light, int overlay) {
-        this.render(matrixStack, transformType, renderType, light, overlay, 1.0f, 1.0f, 1.0f, 1.0f);
+        this.render(matrixStack, null, transformType, renderType, light, overlay, 1.0f, 1.0f, 1.0f, 1.0f);
+    }
+
+    public void render(PoseStack matrixStack, MultiBufferSource bufferSource, ItemDisplayContext transformType, RenderType renderType, int light, int overlay) {
+        this.render(matrixStack, bufferSource, transformType, renderType, light, overlay, 1.0f, 1.0f, 1.0f, 1.0f);
     }
 
     public void render(PoseStack matrixStack, ItemDisplayContext transformType, RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha) {
-        MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
-        VertexConsumer builder = bufferSource.getBuffer(renderType);
+        this.render(matrixStack, null, transformType, renderType, light, overlay, red, green, blue, alpha);
+    }
+
+    public void render(PoseStack matrixStack, MultiBufferSource bufferSource, ItemDisplayContext transformType, RenderType renderType, int light, int overlay, float red, float green, float blue, float alpha) {
+        MultiBufferSource effectiveSource = bufferSource != null
+                ? bufferSource
+                : Minecraft.getInstance().renderBuffers().bufferSource();
+        VertexConsumer builder = effectiveSource.getBuffer(renderType);
         matrixStack.pushPose();
-        for (int i = 0, n = this.shouldRender.size(); i < n; i++) {
-            this.shouldRender.get(i).render(matrixStack, transformType, builder, light, overlay, red, green, blue, alpha);
-        }
-        matrixStack.popPose();
-        if (!this.delegateRenderers.isEmpty()) {
-            bufferSource.endBatch(renderType);
-            for (int i = 0, n = this.delegateRenderers.size(); i < n; i++) {
-                this.delegateRenderers.get(i).render(matrixStack, builder, transformType, light, overlay);
+        try {
+            for (int i = 0, n = this.shouldRender.size(); i < n; i++) {
+                this.shouldRender.get(i).render(matrixStack, transformType, builder, light, overlay, red, green, blue, alpha);
             }
+        } catch (Throwable error) {
             this.delegateRenderers.clear();
+            throw error;
+        } finally {
+            matrixStack.popPose();
+        }
+        if (!this.delegateRenderers.isEmpty()) {
+            if (effectiveSource instanceof MultiBufferSource.BufferSource batchSource) {
+                batchSource.endBatch(renderType);
+            }
+            MultiBufferSource previousSource = this.activeBufferSource;
+            this.activeBufferSource = effectiveSource;
+            try {
+                for (int i = 0, n = this.delegateRenderers.size(); i < n; i++) {
+                    this.delegateRenderers.get(i).render(matrixStack, builder, transformType, light, overlay);
+                }
+            } finally {
+                this.activeBufferSource = previousSource;
+                this.delegateRenderers.clear();
+            }
         }
     }
 

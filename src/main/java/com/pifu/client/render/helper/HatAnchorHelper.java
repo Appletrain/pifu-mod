@@ -79,6 +79,12 @@ public final class HatAnchorHelper {
 
    private static final Map<Item, String> ITEM_CACHE = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
 
+   /** 资源重载（F3+T）时清空锚点缓存。 */
+   public static void invalidate() {
+      CACHE.clear();
+      ITEM_CACHE.clear();
+   }
+
    /** 真正读模型 json；读不到就 head。 */
    private static String readAnchor(String path) throws Exception {
       ResourceLocation json = ResourceLocation.fromNamespaceAndPath("hats", "models/item/" + path + ".json");

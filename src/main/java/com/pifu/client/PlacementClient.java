@@ -53,6 +53,8 @@ public final class PlacementClient {
                     public void onResourceManagerReload(ResourceManager manager) {
                         PlacementRules.invalidate();
                         PlacementRenderer.invalidate();
+                        com.pifu.placement.SkinDefaults.invalidate();
+                        com.pifu.client.render.helper.HatAnchorHelper.invalidate();
                     }
                 });
     }

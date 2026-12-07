@@ -29,15 +29,12 @@ public abstract class FirstPersonArmsMixin {
             MultiBufferSource buffer,
             int packedLight,
             CallbackInfo ci) {
-        Minecraft mc = Minecraft.getInstance();
-        if (player != mc.player) {
+        if (!FirstPersonArms.isFirstPersonBodyPass(player)) {
             return;
         }
-        if (!mc.options.getCameraType().isFirstPerson()) {
-            return;
-        }
-        // 第一人称 + 本机玩家 + 手里是 MCS 骨骼刀皮：把模型手臂藏掉，
-        // 手臂由我们自己的 McsKnifeRenderer 从 righthand_pos / lefthand_pos 骨画。
+        // 第一人称真实身体渲染（FirstPersonModel 开启并正在绘制本机身体）+ 手里是 MCS 骨骼武器：
+        // 把模型手臂与外层袖子藏掉，手臂由我们自己的 McsKnifeRenderer 从 righthand_pos / lefthand_pos 骨画。
+        // 衣柜 / 物品栏 / 自定义摆放等 GUI 3D 纸娃娃预览里 isFirstPersonBodyPass 为 false，绝不误伤手臂与手持武器。
         if (McsKnifeAssets.skinIdOf(player.getMainHandItem()) == null
                 && McsKnifeAssets.skinIdOf(player.getOffhandItem()) == null) {
             return;

@@ -31,7 +31,7 @@
     "minecraft": "1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "habitrain_lottery": ">=1.1.43",
+    "habitrain_lottery": ">=1.1.66",
     "habitrain_lottery_skin_api": "*"
   },
   "custom": {

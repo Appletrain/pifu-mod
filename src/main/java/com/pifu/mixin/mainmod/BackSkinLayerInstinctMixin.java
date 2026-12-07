@@ -32,12 +32,21 @@ public abstract class BackSkinLayerInstinctMixin {
     private void pifu$skipInInstinct(PoseStack pose, MultiBufferSource buffers, int light,
             AbstractClientPlayer player, float limbSwing, float limbSwingAmount, float partialTick,
             float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
+        // 衣柜/仓库正在预览背部皮肤时必须始终放行，保证开启「隐藏帽子」或「隐藏原装备」时仍可正常预览背饰。
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(player)) {
+            String previewEntry = com.pifu.client.compat.MainModPreview.previewEntry(player);
+            if (previewEntry == null || previewEntry.startsWith("back/")) {
+                return;
+            }
+        }
         if (com.pifu.compat.OfficialInstinctBridge.shouldSkipCosmetics()) {
             ci.cancel();
+            return;
         }
         // 官方「隐藏帽子 / 仅显示自己」（服主 2026-12-01）：主 mod 的 back/<id> 这条线也停。
         if (com.pifu.compat.OfficialHatsConfig.hiddenFor(player)) {
             ci.cancel();
+            return;
         }
         // 「隐藏原装备」开关（服主 2026-11-15）：这是官方 back/<id> 背饰那条渲染线，
         // 开关打开时必须停掉，否则原装备背饰会从主 mod 这里漏出来。

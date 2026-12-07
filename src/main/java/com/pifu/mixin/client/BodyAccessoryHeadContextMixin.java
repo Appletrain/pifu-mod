@@ -46,10 +46,9 @@ public abstract class BodyAccessoryHeadContextMixin {
             BakedModel model,
             CallbackInfo ci) {
         if (context != ItemDisplayContext.HEAD) {
-            // 主模组的衣柜/仓库预览用 headStack/previewStack 画"正在预览的那一件"；
-            // 万一它用的不是 HEAD 上下文（例如 FIXED），也要拦掉 —— 但【不拦 GUI】：
-            // 衣柜列表里那些物品图标是 GUI 上下文，拦掉会让图标变空。
-            if (context == ItemDisplayContext.GUI || !com.pifu.client.compat.MainModPreview.isOpen()) {
+            // 仅在衣柜/仓库 3D 预览里额外拦 FIXED 上下文的旧 hats:<back> 物品；
+            // GUI 图标、掉落物（GROUND）与手持上下文（*_HAND）一律放行。
+            if (context != ItemDisplayContext.FIXED || !com.pifu.client.compat.MainModPreview.isOpen()) {
                 return;
             }
         }

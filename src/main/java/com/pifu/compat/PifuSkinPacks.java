@@ -65,7 +65,9 @@ public final class PifuSkinPacks {
             Hats.LOGGER.warn("[pifu] 皮肤包入口点不可用：{}", unavailable.toString());
             return notes;
         }
-        for (EntrypointContainer<PifuSkinPack> entry : packs) {
+        List<EntrypointContainer<PifuSkinPack>> sortedPacks = new ArrayList<>(packs);
+        sortedPacks.sort(java.util.Comparator.comparing(c -> c.getProvider().getMetadata().getId()));
+        for (EntrypointContainer<PifuSkinPack> entry : sortedPacks) {
             String modId = entry.getProvider().getMetadata().getId();
             PifuSkinPack pack;
             try {
@@ -139,7 +141,9 @@ public final class PifuSkinPacks {
             return ids;
         }
         try (Stream<Path> stream = Files.list(path)) {
-            stream.filter(entry -> entry.getFileName().toString().endsWith(".json")).forEach(entry -> {
+            stream.filter(entry -> entry.getFileName().toString().endsWith(".json"))
+                    .sorted(java.util.Comparator.comparing(entry -> entry.getFileName().toString()))
+                    .forEach(entry -> {
                 String name = entry.getFileName().toString();
                 name = name.substring(0, name.length() - ".json".length());
                 if (!name.endsWith("_in_hand")) {

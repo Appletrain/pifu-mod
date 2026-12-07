@@ -1,5 +1,6 @@
 package com.pifu.client.model;
 
+import java.lang.reflect.Constructor;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -9,14 +10,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.fabricmc.fabric.api.renderer.v1.model.ForwardingBakedModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
-import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,16 +53,18 @@ public final class PifuMeshModels {
     /** bake 时拿到的贴图取用器（查表包装在 bake 之外也要能建四边形）。 */
     private static volatile Function<Material, TextureAtlasSprite> SPRITE_GETTER;
 
-    /** 查表包装的缓存：同一个 (模型 id, vanilla 模型实例) 只包一次。 */
-    private static final Map<ResourceLocation, Map<BakedModel, PifuMeshModel>> LOOKUP_CACHE =
+    /** 查表包装的缓存：同一个 (模型 id, 原始模型实例) 只包一次。 */
+    private static final Map<ResourceLocation, Map<BakedModel, BakedModel>> LOOKUP_CACHE =
             new ConcurrentHashMap<>();
 
     /** 已经为哪一份 vanilla 模型报过"包装失败"，避免每帧刷日志。 */
     private static final Set<BakedModel> LOOKUP_FAILED =
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
-    /** 诊断：每个 (id, base 类名) 只报一次包装详情（排查"jeb/渡鸦 时帽子变一张纸"用，查完删）。 */
-    private static final Set<String> DIAGNOSED = ConcurrentHashMap.newKeySet();
+    private static final String CONTINUITY_EMISSIVE_CLASS =
+            "me.pepperbell.continuity.client.model.EmissiveBakedModel";
+    private static Constructor<?> continuityEmissiveCtor;
+    private static boolean continuityEmissiveResolved;
 
     private PifuMeshModels() {
     }
@@ -73,10 +73,9 @@ public final class PifuMeshModels {
      * 查表时包装：{@code ModelManager#getModel(ModelResourceLocation)} 返回的模型，如果它的 id 在几何表里，
      * 就地换成 {@link PifuMeshModel}（基座 + 自建几何）。
      *
-     * <p><b>为什么必须在查表这一层做</b>（2026-11-28 定位）：戴在头上的帽子在世界里由原版
-     * {@code CustomHeadLayer} 用 {@code #inventory} 变体绘制，那份模型是 vanilla 单独烘的，
-     * 既不在 {@code modifyModelAfterBake} 的接管范围内，也和裸 id 那份不是同一个实例 ——
-     * 结果是几何那半永远画不出来（天使黄鸭只剩小头+金环、冰冰冰只剩隐形锚点＝全空）。</p>
+     * <p>若传入的模型已经被 Continuity 包成了 {@code EmissiveBakedModel(inner)}，则拆出 {@code inner}
+     * 先合成 {@code PifuMeshModel}，再把 {@code EmissiveBakedModel} 套回最外层 —— 保证基座与自建几何两部分
+     * 都能走通 Continuity 的 {@code _e.png} 自发光通道（与 {@code modifyModelAfterBake} 行为完全一致）。</p>
      *
      * @return 包好的模型；不需要包装（没有几何 / 已经是我们的 / 还没准备好）时返回 {@code null}
      */
@@ -84,7 +83,7 @@ public final class PifuMeshModels {
         if (id == null || model == null) {
             return null;
         }
-        if (model instanceof PifuMeshModel) {
+        if (containsPifuMesh(model)) {
             return null;
         }
         Map<ResourceLocation, PifuGeometry.Mesh> table = MESHES;
@@ -95,9 +94,9 @@ public final class PifuMeshModels {
         if (mesh == null) {
             return null;
         }
-        Map<BakedModel, PifuMeshModel> perId = LOOKUP_CACHE.computeIfAbsent(
+        Map<BakedModel, BakedModel> perId = LOOKUP_CACHE.computeIfAbsent(
                 id, key -> Collections.synchronizedMap(new IdentityHashMap<>()));
-        PifuMeshModel cached = perId.get(model);
+        BakedModel cached = perId.get(model);
         if (cached != null) {
             return cached;
         }
@@ -106,10 +105,9 @@ public final class PifuMeshModels {
             getter = Material::sprite;                  // 还没烘过：直接用图集取（重载完成后一样有效）
         }
         try {
-            PifuMeshModel wrapped = new PifuMeshModel(model, mesh, getter);
-            perId.put(model, wrapped);
-            diagnose(id, model, wrapped);
-            return wrapped;
+            BakedModel result = wrapPreservingContinuity(model, mesh, getter);
+            perId.put(model, result);
+            return result;
         } catch (RuntimeException error) {
             if (LOOKUP_FAILED.add(model)) {
                 LOGGER.warn("[pifu] 查表包装 {} 的自建几何失败，保留 vanilla 模型：{}", id, error.toString());
@@ -118,27 +116,77 @@ public final class PifuMeshModels {
         }
     }
 
-    /**
-     * 诊断（临时，排查 2026-11-30「jeb / 渡鸦 时帽子变成一张纸」）：每个 (id, base 类名) 只报一次。
-     * 关注点：base 是不是 FRAPI 模型（Continuity 的发光包装 {@code EmissiveBakedModel}）、
-     * base 有没有四边形（=0 就是"只剩几何那几片布"）、几何有没有面因为拿不到贴图被丢掉。
-     */
-    private static void diagnose(ResourceLocation id, BakedModel model, PifuMeshModel wrapped) {
-        String key = id + "|" + model.getClass().getName();
-        if (!DIAGNOSED.add(key)) {
-            return;
+    private static boolean containsPifuMesh(BakedModel model) {
+        BakedModel current = model;
+        for (int depth = 0; depth < 8 && current != null; depth++) {
+            if (current instanceof PifuMeshModel) {
+                return true;
+            }
+            if (current instanceof ForwardingBakedModel forwarding) {
+                BakedModel inner = forwarding.getWrappedModel();
+                if (inner == current) {
+                    return false;
+                }
+                current = inner;
+            } else {
+                return false;
+            }
         }
-        int baseQuads;
-        try {
-            baseQuads = model.getQuads(null, null, RandomSource.create()).size();
-        } catch (RuntimeException error) {
-            baseQuads = -1;
+        return false;
+    }
+
+    private static int quadCountOf(BakedModel model) {
+        BakedModel current = model;
+        for (int depth = 0; depth < 8 && current != null; depth++) {
+            if (current instanceof PifuMeshModel meshModel) {
+                return meshModel.quadCount();
+            }
+            if (current instanceof ForwardingBakedModel forwarding) {
+                BakedModel inner = forwarding.getWrappedModel();
+                if (inner == current) {
+                    return 0;
+                }
+                current = inner;
+            } else {
+                return 0;
+            }
         }
-        Vector3f fixedScale = model.getTransforms().fixed.scale;
-        LOGGER.info("[pifu] 包装诊断 {}：base={} vanillaAdapter={} baseQuad={} geoQuad={} skippedFace={} fixedScale=[{},{},{}]",
-                id, model.getClass().getSimpleName(), model.isVanillaAdapter(), baseQuads,
-                wrapped.quadCount(), wrapped.skippedFaceCount(),
-                fixedScale.x(), fixedScale.y(), fixedScale.z());
+        return 0;
+    }
+
+    private static BakedModel wrapPreservingContinuity(
+            BakedModel model, PifuGeometry.Mesh mesh, Function<Material, TextureAtlasSprite> getter) {
+        if (containsPifuMesh(model)) {
+            return model;
+        }
+        if (model instanceof ForwardingBakedModel forwarding
+                && CONTINUITY_EMISSIVE_CLASS.equals(model.getClass().getName())) {
+            BakedModel inner = forwarding.getWrappedModel();
+            if (inner != null) {
+                Constructor<?> ctor = resolveContinuityEmissiveCtor(model.getClass());
+                if (ctor != null) {
+                    try {
+                        PifuMeshModel meshModel = new PifuMeshModel(inner, mesh, getter);
+                        return (BakedModel) ctor.newInstance(meshModel);
+                    } catch (Throwable ignored) {
+                        // 反射失败则退回普通包装（PifuMeshModel 已实现 FRAPI 转发兜底）
+                    }
+                }
+            }
+        }
+        return new PifuMeshModel(model, mesh, getter);
+    }
+
+    private static Constructor<?> resolveContinuityEmissiveCtor(Class<?> cls) {
+        if (!continuityEmissiveResolved) {
+            continuityEmissiveResolved = true;
+            try {
+                continuityEmissiveCtor = cls.getConstructor(BakedModel.class);
+            } catch (Throwable ignored) {
+                continuityEmissiveCtor = null;
+            }
+        }
+        return continuityEmissiveCtor;
     }
 
     public static void register() {
@@ -149,7 +197,6 @@ public final class PifuMeshModels {
                     ANNOUNCED.clear();
                     LOOKUP_CACHE.clear();
                     LOOKUP_FAILED.clear();
-                    DIAGNOSED.clear();
                     MESHES = meshes;
                     if (meshes.isEmpty()) {
                         return;                                 // 没有几何文件：完全不参与，行为与以前一致
@@ -175,14 +222,14 @@ public final class PifuMeshModels {
                             return model;                       // 不是我们的几何模型：原样放行
                         }
                         try {
-                            PifuMeshModel meshModel = new PifuMeshModel(model, mesh, bakeContext.textureGetter());
+                            BakedModel wrapped = wrapPreservingContinuity(model, mesh, bakeContext.textureGetter());
                             if (ANNOUNCED.add(resourceId)) {
                                 // 真机复查用：这一行出现就说明自建几何真的接管了这个模型
                                 LOGGER.info("[pifu] 自建几何已接管 {}：{} 个元素 / {} 个四边形"
                                                 + "（作者原值，不受 vanilla 旋转/角度限制）",
-                                        resourceId, mesh.elements().size(), meshModel.quadCount());
+                                        resourceId, mesh.elements().size(), quadCountOf(wrapped));
                             }
-                            return meshModel;
+                            return wrapped;
                         } catch (RuntimeException error) {
                             LOGGER.warn("[pifu] 模型 {} 的自建几何 bake 失败，回落到 vanilla 模型：{}",
                                     resourceId, error.toString());

@@ -48,7 +48,9 @@ public final class HatItemRegistry {
          Path modelsPath = ModResources.resolveDir(Hats.MODID, MODELS_DIR, HatItemRegistry.class);
          if (modelsPath != null && Files.exists(modelsPath)) {
             try (Stream<Path> stream = Files.list(modelsPath)) {
-               stream.filter(p -> p.toString().endsWith(".json")).forEach(path -> {
+               stream.filter(p -> p.toString().endsWith(".json"))
+                     .sorted(java.util.Comparator.comparing(p -> p.getFileName().toString()))
+                     .forEach(path -> {
                   String name = path.getFileName().toString().replace(".json", "");
                   if (!BLACKLIST.contains(name) && !name.endsWith("_in_hand")) {
                      Item item = new HatItem(name);

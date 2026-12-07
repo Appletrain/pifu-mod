@@ -322,12 +322,31 @@ public class McsKnifeModel extends BedrockAnimatedModel {
             this.armPose.last().normal().set(this.savedNormal);
             this.armPose.last().pose().set(this.savedPose);
             if (minecraft.getEntityRenderDispatcher().getRenderer(minecraft.player) instanceof PlayerRenderer renderer) {
-                if (this.arm == HumanoidArm.RIGHT) {
-                    renderer.renderRightHand(this.armPose, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
-                } else {
-                    renderer.renderLeftHand(this.armPose, minecraft.renderBuffers().bufferSource(), armLight, minecraft.player);
+                net.minecraft.client.renderer.MultiBufferSource targetBuffers = this.model.activeBufferSource();
+                if (targetBuffers == null) {
+                    targetBuffers = minecraft.renderBuffers().bufferSource();
+                }
+                FirstPersonArmsBridge.suspend();
+                try {
+                    if (this.arm == HumanoidArm.RIGHT) {
+                        renderer.renderRightHand(this.armPose, targetBuffers, armLight, minecraft.player);
+                    } else {
+                        renderer.renderLeftHand(this.armPose, targetBuffers, armLight, minecraft.player);
+                    }
+                } finally {
+                    FirstPersonArmsBridge.resume();
                 }
             }
+        }
+    }
+
+    private static final class FirstPersonArmsBridge {
+        static void suspend() {
+            com.pifu.client.tacz.FirstPersonArms.suspend();
+        }
+
+        static void resume() {
+            com.pifu.client.tacz.FirstPersonArms.resume();
         }
     }
 }

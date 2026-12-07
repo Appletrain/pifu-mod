@@ -141,6 +141,11 @@ public final class CratePoolAutoConfig {
         ServerTickEvents.END_SERVER_TICK.register(CratePoolAutoConfig::onServerTick);
     }
 
+    /** 服务端停止时重置运行标志，避免单人/局域网切换世界后不再触发自动入池。 */
+    public static void resetForServerStop() {
+        attempted = false;
+    }
+
     private static void onServerTick(MinecraftServer server) {
         if (attempted) {
             return;

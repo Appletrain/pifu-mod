@@ -29,10 +29,10 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    // 皮肤 API v3 的提供者。1.1.52 = 官方 back（背部皮肤）与 SkinCardText 所在版本；API 版本仍是 v3。
+    // 皮肤 API v3 的提供者。1.1.66 = 当前服主线上版本（含 SkinPreviewContext / DisguiseIdentityBridge）；API 版本仍是 v3。
     // 编译期必需；运行期玩家也必须装同一份（>= 1.1.51，见 fabric.mod.json）。
     // 换主模组版本时：把新 JAR 丢进 libs/，改这一行与 fabric.mod.json 的 depends 即可。
-    modImplementation files("libs/habitrain_lottery-1.1.52.jar")
+    modImplementation files("libs/habitrain_lottery-1.1.66.jar")
 
     // SimpleBedrockModel（整合包已装，见 fabric.mod.json 的 depends）。
     // 只需要编译期可见 —— 运行期由整合包里的 simplebedrockmodel 提供，不打进我们的 jar。

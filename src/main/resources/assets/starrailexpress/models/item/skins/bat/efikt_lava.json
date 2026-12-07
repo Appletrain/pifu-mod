@@ -1,7 +1,1 @@
-{
-  "parent": "wathe:item/bat",
-  "textures": {
-    "particle": "starrailexpress:item/skins/bat/efikt_lava",
-    "layer0": "starrailexpress:item/skins/bat/efikt_lava"
-  }
-}
+{"parent":"wathe:item/bat","textures":{"particle":"starrailexpress:item/skins/bat/efikt_lava","layer0":"starrailexpress:item/skins/bat/efikt_lava"}}

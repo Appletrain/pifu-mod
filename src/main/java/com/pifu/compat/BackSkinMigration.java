@@ -83,4 +83,9 @@ public final class BackSkinMigration {
     public static void forget(UUID uuid) {
         MIGRATED.remove(uuid);
     }
+
+    /** 服务端停止时清空已迁移集合，避免单人/局域网切存档后跳过迁移。 */
+    public static void clear() {
+        MIGRATED.clear();
+    }
 }

@@ -37,6 +37,11 @@ public final class PlacementVisibility {
     private PlacementVisibility() {
     }
 
+    /** 断线时释放按玩家缓存的可见性判定。 */
+    public static void clearCache() {
+        CACHE.clear();
+    }
+
     private static final class Entry {
         long tick;
         boolean hidden;
@@ -46,6 +51,15 @@ public final class PlacementVisibility {
     public static boolean hidden(Player player) {
         if (!(player instanceof AbstractClientPlayer client)) {
             return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        // 在「自定义摆放」编辑界面内始终显示本机正在编辑的摆件，且不写入世界 tick 缓存。
+        if (client == mc.player && mc.screen instanceof com.pifu.client.gui.PlacementScreen) {
+            return false;
+        }
+        // 在主模组衣柜/仓库单件皮肤预览窗口内不叠加自定义摆件，避免遮挡正在预览的单件皮肤。
+        if (com.pifu.client.compat.MainModPreview.isPreviewing(client)) {
+            return true;
         }
         long now = TickCache.now();
         if (now != Long.MIN_VALUE) {
@@ -92,7 +106,7 @@ public final class PlacementVisibility {
         if (disguised(player)) {
             return true;
         }
-        return hostHidesHats(player);
+        return false;
     }
 
     /** 官方隐藏条件：{@code hideAllHats}，或 {@code showOwnHatOnly} 且不是自己。 */

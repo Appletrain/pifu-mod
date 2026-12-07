@@ -1,7 +1,1 @@
-{
-  "parent": "item/generated",
-  "textures" : {
-    "particle": "hats:item/haticon",
-    "layer0" : "hats:item/haticon"
-  }
-}
+{"parent":"item/generated","textures":{"particle":"hats:item/haticon","layer0":"hats:item/haticon"}}

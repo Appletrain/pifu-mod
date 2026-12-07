@@ -2,6 +2,7 @@ package com.pifu.client.compat;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Method;
@@ -29,8 +30,82 @@ public final class MainModPreview {
 
     private static final String WARDROBE_SCREEN = "com.habitrain.lottery.client.gui.SkinWardrobeScreen";
     private static final String WAREHOUSE_SCREEN = "com.habitrain.lottery.client.gui.WarehouseScreen";
+    private static final String PREVIEW_CONTEXT_CLASS = "com.habitrain.lottery.api.skin.client.SkinPreviewContext";
+
+    private static Method currentForMethod;
+    private static Method contextEntryMethod;
+    private static boolean previewContextResolved;
 
     private MainModPreview() {
+    }
+
+    /**
+     * 该实体此刻是否正在主模组的衣柜/仓库 3D 预览窗口内被绘制。
+     *
+     * <p>优先读取宿主 {@code SkinPreviewContext#currentFor(LivingEntity)}（精确到单次预览渲染块），
+     * 老版本宿主没有该类时退回「本地玩家 + 衣柜/仓库界面已打开」。</p>
+     */
+    public static boolean isPreviewing(LivingEntity entity) {
+        if (entity == null) {
+            return false;
+        }
+        Object ctx = previewContextOf(entity);
+        if (currentForMethod != null) {
+            // 新版宿主提供了精确到单次预览渲染块的 SkinPreviewContext：直接以它为准，
+            // 避免打开衣柜/仓库时把背景世界里正在渲染的本机玩家误判成预览实体。
+            return ctx != null;
+        }
+        return entity == Minecraft.getInstance().player && isOpen();
+    }
+
+    /**
+     * 当前预览上下文正在展示的皮肤条目（形如 {@code "hat/xxx"}、{@code "back/xxx"}、{@code "knife/xxx"}）；
+     * 若不在预览或老版本宿主未提供上下文则返回 {@code null}。
+     */
+    public static String previewEntry(LivingEntity entity) {
+        Object ctx = previewContextOf(entity);
+        if (ctx == null || contextEntryMethod == null) {
+            return null;
+        }
+        try {
+            Object v = contextEntryMethod.invoke(ctx);
+            return v instanceof String s ? s : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Object previewContextOf(LivingEntity entity) {
+        if (!previewContextResolved) {
+            previewContextResolved = true;
+            try {
+                Class<?> cls = Class.forName(PREVIEW_CONTEXT_CLASS);
+                for (Method m : cls.getMethods()) {
+                    if ("currentFor".equals(m.getName()) && m.getParameterCount() == 1) {
+                        currentForMethod = m;
+                        Class<?> ret = m.getReturnType();
+                        try {
+                            contextEntryMethod = ret.getMethod("entry");
+                        } catch (NoSuchMethodException ignored) {
+                            contextEntryMethod = null;
+                        }
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+                currentForMethod = null;
+                contextEntryMethod = null;
+            }
+        }
+        Method m = currentForMethod;
+        if (m == null) {
+            return null;
+        }
+        try {
+            return m.invoke(null, entity);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** 当前是否停在主模组的衣柜/仓库预览界面。 */

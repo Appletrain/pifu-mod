@@ -375,7 +375,9 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
         if (!backTypeSupported()) {
             return totals;                          // 主 mod < 1.1.51：这 8 顶仍按帽子注册
         }
-        for (String name : BACK_SKIN_IDS) {
+        List<String> sortedBackIds = new ArrayList<>(BACK_SKIN_IDS);
+        Collections.sort(sortedBackIds);
+        for (String name : sortedBackIds) {
             if (!hasResource(BACK_MODELS_DIR + "/" + name + ".json")) {
                 totals.failed++;
                 totals.failedNames.add(BACK_TYPE + "/" + name);
