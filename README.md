@@ -1498,5 +1498,5 @@ pifu-mod/
 
 - 本仓库云端权威为 `Appletrain/pifu-mod`（**私有**，素材协议要求，勿公开）。
 - 动手前先 `git pull --ff-only`；主 mod 见 `Appletrain/StarRail-Express-Further-modifications`，官方 SRE 见整合包 `mods\star_rail_express-*.jar`，对不上就先升级基线。
-- 每次交付：`commit` → `push origin main` → `tag` → `push tag`。
+- 每次交付：`commit` → 征得小鱼同意 → `push origin main` → `tag` → `push tag`；AI Agent 不得自行 push。
 - 规则全文见 `E:\yuanma\AGENTS.md` §10。
