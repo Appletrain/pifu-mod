@@ -17,6 +17,7 @@ public final class SkinStacks {
     private static Method entryOf;
     private static Method fromEntry;
     private static Method modelOf;
+    private static Method bakedModel;
     private static boolean resolved;
     private static boolean broken;
 
@@ -44,6 +45,12 @@ public final class SkinStacks {
             } catch (Throwable ignored) {
                 fromEntry = null;
                 modelOf = null;
+            }
+            try {
+                Class<?> client = Class.forName("com.habitrain.lottery.client.SkinClient");
+                bakedModel = client.getMethod("bakedModel", net.minecraft.resources.ResourceLocation.class);
+            } catch (Throwable ignored) {
+                bakedModel = null;
             }
         } catch (Throwable ex) {
             broken = true;
@@ -99,6 +106,27 @@ public final class SkinStacks {
             }
             Object value = modelOf.invoke(definition, false);
             return value instanceof net.minecraft.resources.ResourceLocation id ? id : null;
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    /**
+     * 按 id 向宿主要"已经烘出来的那份模型"（{@code SkinClient#bakedModel(ResourceLocation)}）。
+     *
+     * <p>2026-12-06 修：摆放原来查 {@code ModelManager#getModel(new ModelResourceLocation(id, "inventory"))}，
+     * 而头饰模型是用 {@code context.addModels(id)} 加进烘焙队列的**裸 id**，没有 {@code #inventory} 变体，
+     * 于是每次都拿到 missing → {@code modelFor} 返回 null → 摆件整件不画（不报错、日志也没有痕迹）。
+     * 宿主这条入口是裸 id 查表、拿不到就返回 null，与它自己 {@code BackSkinLayer} 的做法一致。</p>
+     */
+    public static net.minecraft.client.resources.model.BakedModel bakedModel(
+            net.minecraft.resources.ResourceLocation id) {
+        if (id == null || !resolve() || bakedModel == null) {
+            return null;
+        }
+        try {
+            Object value = bakedModel.invoke(null, id);
+            return value instanceof net.minecraft.client.resources.model.BakedModel model ? model : null;
         } catch (Throwable ex) {
             return null;
         }

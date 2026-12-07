@@ -190,10 +190,21 @@ public final class PlacementRenderer {
         if (id == null) {
             return null;
         }
-        BakedModel model = Minecraft.getInstance().getModelManager()
-                .getModel(new ModelResourceLocation(id, "inventory"));
-        if (model == Minecraft.getInstance().getModelManager().getMissingModel()) {
+        // 2026-12-06 修：先按**裸 id** 向宿主要模型（SkinClient#bakedModel，与主 mod BackSkinLayer 一致）。
+        // 头饰是 context.addModels(id) 加的裸 id，没有 #inventory 变体；以前只查 MRL 变体会一直 missing
+        // → 整件摆件静默不画。MRL 那条保留作兜底（少数第三方模型只有变体）。
+        BakedModel model = SkinStacks.bakedModel(id);
+        if (model == null) {
+            model = Minecraft.getInstance().getModelManager()
+                    .getModel(new ModelResourceLocation(id, "inventory"));
+        }
+        if (model == null || model == Minecraft.getInstance().getModelManager().getMissingModel()) {
             return null;                                  // missing 不画，绝不露出纸模型
+        }
+        // 裸 id 查表不经过 ModelManagerMeshMixin，这里自己补一次包装，自建几何才不会丢。
+        BakedModel wrapped = com.pifu.client.model.PifuMeshModels.wrapLookup(id, model);
+        if (wrapped != null) {
+            model = wrapped;
         }
         if (MODEL_CACHE.size() > CACHE_LIMIT) {
             MODEL_CACHE.clear();
