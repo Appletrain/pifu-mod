@@ -9,3 +9,7 @@ run/
 # 第三方 mod / 工具 jar：不入库（2026-12-07）
 libs/*.jar
 tools/python/cfr.jar
+
+# 私有素材包（2026-12-07：不上传）
+pifu-df-pack/
+*.dfpack

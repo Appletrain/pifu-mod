@@ -1482,3 +1482,14 @@ pifu-mod/
 > 断言必须用类型名（如 `class_1304` = `EquipmentSlot`）；③ **PowerShell 绝不能碰带中文的源文件**
 > （`Get-Content/Set-Content` 会加 BOM + 按 ANSI 解码，本次因此损坏过一次 `HatRenderLayer.java`，已重写）。
 
+
+---
+
+## 授权与素材来源
+
+- 详细条款见 [`LICENSE.md`](LICENSE.md)：
+  - **代码**：MIT；
+  - **本项目/群友自制的模型与贴图**：保留所有权利（仅允许在整合包中直接使用本模组，转载/二次分发/商用需作者同意）；
+  - **第三方素材**（Astryxion's Hats、Efikt 皮肤、CS2/TACZ 皮肤）：版权归原作者，本项目仅获「本项目内使用」授权，再分发请自行取得原作者许可。
+- 素材署名见 [`CREDITS.md`](CREDITS.md)。
+- `pifu-df-pack` 等私有素材包**不进入本仓库**。
