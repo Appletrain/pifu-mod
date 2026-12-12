@@ -78,16 +78,28 @@ public final class OfficialHatBridge {
         resolved = true;
         try {
             Class<?> api = Class.forName("io.wifi.starrailexpress.hat.HatEquipmentApi");
-            Class<?> cache = Class.forName("io.wifi.starrailexpress.client.hat.ClientHatEquipmentCache");
-            ownerMethod = api.getMethod("resolveDisplayedOwnerUuid", net.minecraft.world.entity.player.Player.class);
-            hatSkinMethod = cache.getMethod("getHatSkin", UUID.class);
             try {
-                displayedSkinMethod = api.getMethod("getDisplayedHatSkinName",
-                        net.minecraft.world.entity.player.Player.class);
+                ownerMethod = api.getMethod("resolveDisplayedOwnerUuid", AbstractClientPlayer.class);
             } catch (Throwable ignored) {
-                displayedSkinMethod = null;          // 旧版官方没有这个方法 → 退回旧链路
+                ownerMethod = api.getMethod("resolveDisplayedOwnerUuid", net.minecraft.world.entity.player.Player.class);
             }
-            available = ownerMethod != null && hatSkinMethod != null;
+            try {
+                Class<?> cache = Class.forName("io.wifi.starrailexpress.client.hat.ClientHatEquipmentCache");
+                hatSkinMethod = cache.getMethod("getHatSkin", UUID.class);
+            } catch (Throwable ignored) {
+                hatSkinMethod = null;                // SRE 5.0.0 移除该类，改由 HostHatClientStack.entryOf 兜底
+            }
+            try {
+                displayedSkinMethod = api.getMethod("getDisplayedHatSkinName", AbstractClientPlayer.class);
+            } catch (Throwable ignored) {
+                try {
+                    displayedSkinMethod = api.getMethod("getDisplayedHatSkinName",
+                            net.minecraft.world.entity.player.Player.class);
+                } catch (Throwable ignored2) {
+                    displayedSkinMethod = null;      // 旧版官方没有这个方法 → 退回旧链路
+                }
+            }
+            available = ownerMethod != null;
         } catch (Throwable t) {
             available = false;
         }
@@ -142,22 +154,26 @@ public final class OfficialHatBridge {
         }
     }
 
-    /** 某个 UUID 当前装备的皮肤名（形如 {@code back/xxx}）；拿不到返回 null。 */
+    /** 某个 UUID 当前装备的皮肤名（形如 {@code back/xxx} 或 {@code hat/xxx}）；拿不到返回 null。 */
     public static String hatSkinOf(UUID owner) {
         init();
-        if (!available || owner == null) {
+        if (owner == null) {
             return null;
         }
-        try {
-            Object v = hatSkinMethod.invoke(null, owner);
-            return v instanceof String s && !s.isBlank() ? s : null;
-        } catch (Throwable t) {
-            available = false;
-            return null;
+        if (hatSkinMethod != null) {
+            try {
+                Object v = hatSkinMethod.invoke(null, owner);
+                if (v instanceof String s && !s.isBlank()) {
+                    return s;
+                }
+            } catch (Throwable t) {
+                hatSkinMethod = null;
+            }
         }
+        return com.pifu.client.compat.HostHatClientStack.entryOf(owner);
     }
 
-    /** 从官方皮肤名里取出"我们的背饰 id"；不是背饰 / 不是我们注册的 → null。 */
+    /** 从官方皮肤名或宿主帽子条目串里取出"我们的背饰 id"；不是背饰 / 不是我们注册的 → null。 */
     private static String backIdOf(String skin) {
         if (skin == null || skin.isBlank()) {
             return null;
@@ -172,8 +188,8 @@ public final class OfficialHatBridge {
         if (colon >= 0) {
             head = head.substring(colon + 1);
         }
-        if (!"back".equals(head)) {
-            return null;                 // 帽子 / 其他分类 → 与背饰无关
+        if (!"back".equals(head) && !"hat".equals(head)) {
+            return null;                 // 其他分类 → 与背饰无关
         }
         String id = s.substring(slash + 1);
         return PifuSkinRegistrar.BACK_SKIN_IDS.contains(id) ? id : null;

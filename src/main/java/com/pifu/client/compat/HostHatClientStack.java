@@ -24,6 +24,7 @@ public final class HostHatClientStack {
 
     private static Method virtualEntry;
     private static Method renderStack;
+    private static Method entryOf;
     private static boolean failed;
 
     /** 每 tick 记忆：玩家 UUID → {tick, 物品}。宿主状态只随 tick 变，一帧问一次就够。 */
@@ -71,6 +72,23 @@ public final class HostHatClientStack {
             }
         }
         return resolved;
+    }
+
+    /** 按 UUID 读取宿主 {@code HatClientState.entryOf(owner)} 同步缓存（供伪装/jeb 跟随背饰使用）。 */
+    public static String entryOf(java.util.UUID owner) {
+        if (failed || owner == null) {
+            return null;
+        }
+        try {
+            if (entryOf == null) {
+                Class<?> state = Class.forName("com.mike.habitrainskins.client.hat.HatClientState");
+                entryOf = state.getMethod("entryOf", java.util.UUID.class);
+            }
+            Object raw = entryOf.invoke(null, owner);
+            return raw instanceof String s && !s.isBlank() ? s : null;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static ItemStack resolveRaw(AbstractClientPlayer player) {
