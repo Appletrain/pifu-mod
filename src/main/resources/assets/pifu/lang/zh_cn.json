@@ -428,5 +428,7 @@
   "screen.sre.skins.revolver.pifu_stupid_gun.name": "蠢枪",
   "screen.sre.skins.revolver.pifu_stupid_gun.desc": "（作者 at，动态贴图）",
   "screen.sre.skins.grenade.pifu_bing_bing_bing.name": "冰冰冰",
-  "screen.sre.skins.grenade.pifu_bing_bing_bing.desc": "（作者 at，遥投稿）"
+  "screen.sre.skins.grenade.pifu_bing_bing_bing.desc": "（作者 at，遥投稿）",
+  "screen.sre.skins.grenade.pifu_sakura_bloom.name": "樱花绽放",
+  "screen.sre.skins.grenade.pifu_sakura_bloom.desc": "引爆时盛放一朵樱花。仅普通手雷可用。"
 }

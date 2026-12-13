@@ -21,10 +21,16 @@ public final class ClientSetup implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PifuMeshModels.register();
+        // 樱花手雷特效实体渲染器（2026-12-13）。
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                com.pifu.common.entity.PifuEntityTypes.SAKURA_BLOOM,
+                com.pifu.client.entity.SakuraBloomRenderer::new);
         com.pifu.knife.client.McsKnifeAssets.registerReloadListener();
         com.pifu.compat.FirstPersonModelBridge.register();
         com.pifu.client.tacz.GunReticleHud.register();
         com.pifu.client.TweakCommand.register();
+        // 樱花绽放特效的实时微调（/pifusakura），实机对位置用，不写进配置。
+        com.pifu.client.entity.SakuraTuningCommand.register();
         com.pifu.client.PlacementClient.register();
         // 自定义摆放的客户端接收端（v2 二进制增量同步）
         com.pifu.client.PlacementNetClient.register();

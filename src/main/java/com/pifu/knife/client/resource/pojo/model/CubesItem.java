@@ -98,7 +98,20 @@ public class CubesItem {
     public static class Deserializer
     implements JsonDeserializer<CubesItem> {
         public CubesItem deserialize(JsonElement json, Type type, JsonDeserializationContext context) throws JsonParseException {
-            CubesItem cube = (CubesItem)new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(json, CubesItem.class);
+            // 源 Mod 的 bedrock 方块 UV 有两种写法：数组（box UV）与对象（逐面 UV）。
+            // 旧实现直接 fromJson 才判断类型，遇到逐面 UV 时 List<Float> uv 会先抛
+            // JsonSyntaxException（Expected BEGIN_ARRAY but was BEGIN_OBJECT），
+            // 逐面 UV 的模型因此整份加载失败。这里先把非数组 uv 摘掉再解析，随后单独转成 FaceUVsItem。
+            JsonElement parseSource = json;
+            if (json.isJsonObject()) {
+                JsonElement rawUv = json.getAsJsonObject().get("uv");
+                if (rawUv != null && !rawUv.isJsonArray()) {
+                    JsonObject stripped = json.getAsJsonObject().deepCopy();
+                    stripped.remove("uv");
+                    parseSource = stripped;
+                }
+            }
+            CubesItem cube = (CubesItem)new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(parseSource, CubesItem.class);
             if (json.isJsonObject()) {
                 JsonPrimitive primitive;
                 JsonElement mirrorElement;

@@ -186,7 +186,8 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
      * 红皮武器皮肤的前缀：{@code pifu_mcs_}（MCS2 刀包）+ {@code pifu_hs_}（FMIC 重武器，服主 2026-11-09 指定）
      * + {@code pifu_yzm}（YZM-64 骨骼枪皮，服主 2026-11-14 指定红皮）。
      */
-    public static final List<String> RED_WEAPON_PREFIXES = List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm");
+    public static final List<String> RED_WEAPON_PREFIXES =
+            List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm", "pifu_sakura_");
     /** MCS 刀皮的品质档（红皮），以及它的名称渲染色（偏红，和默认蓝区分开）。 */
     public static final SkinQuality MCS_WEAPON_QUALITY = SkinQuality.RED;
     public static final int MCS_WEAPON_ACCENT_COLOR = 0xFFFF6A6A;
@@ -254,6 +255,9 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
         // 动态皮肤：把"要动的皮肤"挂到主 mod 的官方 SkinAnimation 上（代替已删除的逐帧换模型机制）。
         // 必须放在注册之后：registerAnimation 会检查皮肤是否存在。
         PifuAnimations.registerAll();
+
+        // 樱花手雷的皮肤特效（2026-12-13）：只给普通手雷挂 impact，特效实体由本模组渲染。
+        SakuraBloomEffects.registerAll();
 
         Hats.LOGGER.info(
                 "[pifu] 皮肤注册完成（皮肤 API v{}）：帽子 新增 {}/幂等 {} 失败 {}（共 {} 顶，底物绑定 {}，逐皮肤限物 {}）；"

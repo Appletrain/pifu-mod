@@ -29,6 +29,8 @@ public class Hats implements ModInitializer {
    public void onInitialize() {
       Config.load();
       HatItemRegistry.register();
+      // 樱花手雷特效实体类型（2026-12-13）：服务端/客户端都要注册，纯视觉实体。
+      com.pifu.common.entity.PifuEntityTypes.register();
       HatRarityLoader.load();
       // 开服时把本模组的帽子/皮肤自动写进哈比列车的开箱奖池（只增不改，见 CratePoolAutoConfig）
       CratePoolAutoConfig.register();
