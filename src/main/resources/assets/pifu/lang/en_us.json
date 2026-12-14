@@ -430,5 +430,9 @@
   "screen.sre.skins.grenade.pifu_bing_bing_bing.name": "Bing Bing Bing",
   "screen.sre.skins.grenade.pifu_bing_bing_bing.desc": "(by at, submitted by Yao)",
   "screen.sre.skins.grenade.pifu_sakura_bloom.name": "Sakura Bloom",
-  "screen.sre.skins.grenade.pifu_sakura_bloom.desc": "Blooms into a cherry blossom on detonation. Plain grenades only."
+  "screen.sre.skins.grenade.pifu_sakura_bloom.desc": "Blooms into a cherry blossom on detonation. Plain grenades only.",
+  "screen.sre.skins.revolver.pifu_rhino_pistol.name": "Rhino Pistol",
+  "screen.sre.skins.revolver.pifu_rhino_pistol.desc": "A chunky revolver that feels like a small rhino in your hand. (by An Yan)",
+  "screen.sre.skins.revolver.pifu_jessica_deagle.name": "Jessica Desert Eagle",
+  "screen.sre.skins.revolver.pifu_jessica_deagle.desc": "Jessica's silver-grey Desert Eagle. (by An Yan)"
 }

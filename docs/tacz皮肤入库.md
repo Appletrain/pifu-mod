@@ -242,6 +242,8 @@ E:\.minecraft\versions\列车自动更新\automodpack\modpacks\play.simpfun.cn-2
 | FMIC 枪包 | 2 | `pifu_hs_bat` / `pifu_hs_sabre` | bat | 无 license 字段 |
 | YZM-64（作者 元组） | 1 | `pifu_yzm64` | revolver（红皮） | 无 license → 私用 |
 | 马林杠杆步枪（作者 MoAEv） | 1 | `pifu_marlin_rifle` | revolver（原版模型 + 几何） | 无 license → 私用 |
+| 犀牛手枪（投稿 安妍） | 1 | `pifu_rhino_pistol` | revolver（原版模型 + 几何） | 投稿，授权待补 |
+| 杰西卡沙鹰（投稿 安妍） | 1 | `pifu_jessica_deagle` | revolver（原版模型 + 几何） | 投稿，授权待补 |
 
 **未入库、待服主决定**：
 
