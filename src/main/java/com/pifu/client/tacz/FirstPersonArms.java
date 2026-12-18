@@ -5,17 +5,11 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 
 /**
  * Hides the First-Person-Model world-body arms while a bone driven MCS weapon is held.
  *
- * <p>{@code FirstPersonArmsMixin} flips this on at the head of {@code PlayerRenderer.render}
- * ONLY during an active {@code firstperson} mod first-person player body pass (never inside GUI
- * 3D entity previews such as {@code SkinWardrobeScreen}, {@code InventoryScreen}, or
- * {@code PlacementScreen}) and restores visibility at return.</p>
  */
 public final class FirstPersonArms {
 
@@ -23,9 +17,6 @@ public final class FirstPersonArms {
     private static final MethodHandle FPM_ENABLED = resolveApiBoolean("isEnabled");
     private static final MethodHandle FPM_RENDERING_PLAYER = resolveApiBoolean("isRenderingPlayer");
 
-    private static volatile ModelPart[] hidden;
-    private static boolean[] savedVisible;
-    private static int depth;
     private static int suspendDepth;
 
     private FirstPersonArms() {
@@ -37,7 +28,7 @@ public final class FirstPersonArms {
      * previews (where {@code FirstPersonAPI#isRenderingPlayer()} is {@code false}).
      */
     public static boolean isFirstPersonBodyPass(AbstractClientPlayer player) {
-        if (!FIRSTPERSON_LOADED || player == null) {
+        if (suspendDepth > 0 || !FIRSTPERSON_LOADED || player == null) {
             return false;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -85,62 +76,4 @@ public final class FirstPersonArms {
         }
     }
 
-    public static void begin(PlayerModel<?> model) {
-        if (hidden != null) {
-            // Already inside a player render (nested), keep the outer window.
-            depth++;
-            return;
-        }
-        ModelPart right = model.rightArm;
-        ModelPart left = model.leftArm;
-        ModelPart rightSleeve = model.rightSleeve;
-        ModelPart leftSleeve = model.leftSleeve;
-        savedVisible = new boolean[]{right.visible, left.visible, rightSleeve.visible, leftSleeve.visible};
-        right.visible = false;
-        left.visible = false;
-        rightSleeve.visible = false;
-        leftSleeve.visible = false;
-        hidden = new ModelPart[]{right, left, rightSleeve, leftSleeve};
-        depth = 1;
-    }
-
-    public static void end() {
-        if (hidden == null) {
-            return;
-        }
-        if (--depth > 0) {
-            return;
-        }
-        ModelPart[] arms = hidden;
-        boolean[] saved = savedVisible;
-        if (arms != null && saved != null) {
-            for (int i = 0, n = Math.min(arms.length, saved.length); i < n; i++) {
-                arms[i].visible = saved[i];
-            }
-        }
-        hidden = null;
-        savedVisible = null;
-        depth = 0;
-    }
-
-    /** True while {@code PlayerRenderer.render} of the local player runs in our first person window. */
-    public static boolean isHiding() {
-        return hidden != null;
-    }
-
-    public static boolean shouldHide(ModelPart part) {
-        if (suspendDepth > 0) {
-            return false;
-        }
-        ModelPart[] arms = hidden;
-        if (arms == null) {
-            return false;
-        }
-        for (int i = 0; i < arms.length; i++) {
-            if (part == arms[i]) {
-                return true;
-            }
-        }
-        return false;
-    }
 }

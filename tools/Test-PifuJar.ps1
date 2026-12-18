@@ -179,57 +179,29 @@ try {
     Check 'entrypoint client = com.pifu.client.ClientSetup' ($epClient -contains 'com.pifu.client.ClientSetup') ($epClient -join ',')
     Check 'entrypoint habitrain_lottery_skins = com.pifu.compat.PifuSkinRegistrar' ($epSkins -contains 'com.pifu.compat.PifuSkinRegistrar') ($epSkins -join ',')
 
-    $mixins = @($mod.mixins)
-    Check 'mixins list has pifu.mixins.json' ($mixins -contains 'pifu.mixins.json') ($mixins -join ',')
-    # 2026-10-07 architecture convergence: the SRE-facing mixin config (pifu.sre.mixins.json) is retired
-    # together with SreHatRules / HatHidingSwitch -- the main mod takes over the SRE skin screen itself.
-    Check 'mixins list no longer ships the retired SRE config' (-not ($mixins -contains 'pifu.sre.mixins.json')) ($mixins -join ',')
-
-    Check 'depends on habitrain_lottery >= 1.1.66' ($mod.depends.habitrain_lottery -eq '>=1.1.66') ("depends=" + $mod.depends.habitrain_lottery)
+    Check 'depends on habitrain_lottery >= 1.3.0' ($mod.depends.habitrain_lottery -eq '>=1.3.0') ("depends=" + $mod.depends.habitrain_lottery)
+    Check 'production mixin list is empty' (@($mod.mixins).Count -eq 0)
     Check 'depends on habitrain_lottery_skin_api alias' ($mod.depends.habitrain_lottery_skin_api -eq '*') ("alias=" + $mod.depends.habitrain_lottery_skin_api)
     Check 'depends on minecraft 1.21.1' ($mod.depends.minecraft -eq '1.21.1') ("minecraft=" + $mod.depends.minecraft)
     Check 'skin_api custom version is 3' ([int]$mod.custom.'habitrain_lottery:skin_api'.version -eq 3) ("version=" + $mod.custom.'habitrain_lottery:skin_api'.version)
     Check 'skin_effects custom version is 1' ([int]$mod.custom.'habitrain_lottery:skin_effects'.version -eq 1) ("version=" + $mod.custom.'habitrain_lottery:skin_effects'.version)
 
     # ------------------------------------------------- 2. mixin configs
-    $mixinMainText = Read-EntryText 'pifu.mixins.json'
-    $mixinHsText = Read-EntryText 'pifu.habitskins.mixins.json'
-    Check 'jar contains pifu.mixins.json' ($null -ne $mixinMainText)
-    # 2026-10-07 architecture convergence: pifu.sre.mixins.json must be GONE from the jar
-    # (its four mixins were the SRE hat-panel / name-marquee / skin-type patches we retired).
-    Check 'jar no longer contains the retired pifu.sre.mixins.json' ($null -eq (Read-EntryText 'pifu.sre.mixins.json'))
-    Check 'jar contains pifu.habitskins.mixins.json' ($null -ne $mixinHsText)
-    $mixinMain = $mixinMainText | ConvertFrom-Json
-    $mixinHs = $mixinHsText | ConvertFrom-Json
-    Check 'pifu.mixins.json package is com.pifu.mixin' ($mixinMain.package -eq 'com.pifu.mixin') ("package=" + $mixinMain.package)
-    Check 'pifu.habitskins.mixins.json package is com.pifu.mixin.habitskins' ($mixinHs.package -eq 'com.pifu.mixin.habitskins') ("package=" + $mixinHs.package)
-    Check 'pifu.mixins.json required=true' ($mixinMain.required -eq $true)
-    Check 'pifu.habitskins.mixins.json required=false (soft third-party target)' ($mixinHs.required -eq $false)
+    Check 'no retired mixin configs' (-not (Entry-Exists 'pifu.mixins.json') -and
+            -not (Entry-Exists 'pifu.habitskins.mixins.json') -and -not (Entry-Exists 'pifu.sre.mixins.json'))
+    Check 'no production mixin classes' (@(Get-EntryNames 'com/pifu/mixin/' '.class').Count -eq 0)
+    Check 'no sibling mod plugin' (-not (Entry-Exists 'com/pifu/compat/HabitrainSkinsMixinPlugin.class'))
+    $bindings = Read-EntryLatin1 'com/pifu/client/PifuRenderBindings.class'
+    Check 'client installs the render pipeline' ((Read-EntryLatin1 'com/pifu/client/ClientSetup.class').Contains('PifuRenderBindings'))
+    foreach ($hook in @('CustomSkinRenderPipeline','HIDE_BACK','HIDE_VIRTUAL_HAT','HIDE_HEAD_ITEM','HAND','ITEM','HOLDER',
+            'MODEL','HIDE_ARM','HELD_ITEM','AFTER_SETUP','HudVisibilityGate','registerWardrobeActionWidget',
+            'LivingEntityFeatureRendererRegistrationCallback','McsKnifeRenderer','HatRenderLayer','PifuMeshModels')) {
+        Check ('production render binding ' + $hook) ($bindings.Contains($hook))
+    }
+    Check 'access widener is declared and remapped for production' (
+        $mod.accessWidener -eq 'pifu.accesswidener' -and
+        (Read-EntryText 'pifu.accesswidener') -match '^accessWidener\s+v2\s+intermediary')
 
-    # 2026-10-07 architecture convergence: the SRE mixin config and its four mixins are retired,
-    # so there is no SRE mixin name list to validate any more.
-    $sreMixinNames = @()
-    $deadMixins = @('LotteryPoolHatMixin', 'PoolCoverLookupHatCoverMixin', 'LootScreenUtilsHatIconMixin', 'TextureWidgetHatIconMixin')
-    $deadFound = @()
-    foreach ($dead in $deadMixins) {
-        if ($sreMixinNames -contains $dead) { $deadFound += $dead }
-    }
-    Check 'no retired lottery/loot mixins registered' ($deadFound.Count -eq 0) ($deadFound -join ',')
-
-    $mixinsPresent = $true
-    foreach ($name in @($mixinMain.mixins) + @($mixinMain.client)) {
-        # A dot in a mixin config entry means a subpackage (e.g. client.CustomHeadLayerMixin).
-        if (-not (Entry-Exists ('com/pifu/mixin/' + ($name -replace '\.', '/') + '.class'))) { $mixinsPresent = $false }
-    }
-    foreach ($name in $sreMixinNames) {
-        if (-not (Entry-Exists ('com/pifu/mixin/sre/' + $name + '.class'))) { $mixinsPresent = $false }
-    }
-    foreach ($name in @($mixinHs.client)) {
-        if (-not (Entry-Exists ('com/pifu/mixin/habitskins/' + $name + '.class'))) { $mixinsPresent = $false }
-    }
-    Check 'every registered mixin class exists in the jar' $mixinsPresent
-
-    # ------------------------------------------------- 3. no dead host API references
     $deadHostRefs = @(
         'com/habitrain/lottery/config/LotteryConfigService',
         'com/habitrain/lottery/config/PoolConfigModels',
@@ -682,7 +654,7 @@ try {
     # ------------------------------------------------- 8. crate auto-pool writer
     Check 'CratePoolAutoConfig class is shipped' (Entry-Exists 'com/pifu/compat/CratePoolAutoConfig.class')
     $crateText = Read-EntryLatin1 'com/pifu/compat/CratePoolAutoConfig.class'
-    Check 'crate auto-config writes through the host crate service' ($crateText.Contains('com/habitrain/lottery/crate/CrateService'))
+    Check 'crate auto-config writes through the host crate service' ($crateText.Contains('com/habitrain/lottery/api/bridge/CrateConfigurationApi'))
     Check 'crate auto-config only touches this mod''s skins (providerOf)' ($crateText.Contains('providerOf'))
     Check 'crate auto-config uses the public skin catalogue' ($crateText.Contains('com/habitrain/lottery/api/skin/HabiSkinApi'))
     Check 'crate auto-config does not touch retired host API' (-not $crateText.Contains('com/habitrain/lottery/config/'))
@@ -723,8 +695,8 @@ try {
     # Back accessories are drawn on the torso by HatRenderLayer, so the head copy other mods draw for the
     # same equipped hat has to be suppressed (habitrain_skins' HatPlayerLayer does exactly that).
     Check 'back-accessory head guard is shipped' (Entry-Exists 'com/pifu/compat/BackAccessoryHeadGuard.class')
-    Check 'head guard is wired into the habitrain_skins hat layer mixin' ((Read-EntryLatin1 'com/pifu/mixin/habitskins/HabitrainSkinsHatLayerMixin.class').Contains('BackAccessoryHeadGuard'))
-    Check 'head guard is wired into the vanilla custom head layer mixin' ((Read-EntryLatin1 'com/pifu/mixin/client/CustomHeadLayerMixin.class').Contains('BackAccessoryHeadGuard'))
+    Check 'head guard is wired into the virtual hat layer' ((Read-EntryLatin1 'com/pifu/client/PifuRenderBindings.class').Contains('BackAccessoryHeadGuard'))
+    Check 'head guard is wired into the physical head layer' ($bindings.Contains('isOwnHatInHeadSlot'))
     Check 'head guard is config-gated (no hard-coded behaviour)' ((Read-EntryLatin1 'com/pifu/compat/BackAccessoryHeadGuard.class').Contains('hideBackAccessoriesOnHead'))
 
     # ------------------------------- own-state / SRE mechanisms (RETIRED 2026-10-07)
@@ -788,7 +760,7 @@ try {
     # Both duplicate head draws are suppressed for every hat this mod draws (not just back accessories):
     # habitrain_skins' HatPlayerLayer and the vanilla CustomHeadLayer.
     $guard = Read-EntryLatin1 'com/pifu/compat/BackAccessoryHeadGuard.class'
-    Check 'the pack hat layer only cancels body accessories' ((Read-EntryLatin1 'com/pifu/mixin/habitskins/HabitrainSkinsHatLayerMixin.class').Contains('isBodyAccessoryEntity') -and -not (Read-EntryLatin1 'com/pifu/mixin/habitskins/HabitrainSkinsHatLayerMixin.class').Contains('isDrawnByThisMod'))
+    Check 'the pack hat layer only cancels body accessories' ((Read-EntryLatin1 'com/pifu/client/PifuRenderBindings.class').Contains('isBodyAccessoryEntity') -and -not (Read-EntryLatin1 'com/pifu/client/PifuRenderBindings.class').Contains('isDrawnByThisMod'))
     Check 'every own-namespace hat is hidden from the vanilla head slot layer' ($guard.Contains('isOwnHatInHeadSlot'))
     # 2026-09-30: the wardrobe (key N) preview model showed TWO hats - the equipped one (drawn by this mod)
     # and the previewed one the host temporarily puts into the head slot. The host suppresses the upstream
@@ -887,7 +859,7 @@ try {
     # The host's own "no such model could be baked" warning runs before baking (380/380 false positives),
     # so the mod ships a client-side diagnostic that asks the host's wardrobe predicate instead.
     Check 'model diagnostic class is shipped' (Entry-Exists 'com/pifu/compat/SkinModelDiagnostic.class')
-    Check 'model diagnostic asks the host wardrobe predicate (SkinClient)' ((Read-EntryLatin1 'com/pifu/compat/SkinModelDiagnostic.class').Contains('com/habitrain/lottery/client/SkinClient'))
+    Check 'model diagnostic asks the host wardrobe predicate (SkinClient)' ((Read-EntryLatin1 'com/pifu/compat/SkinModelDiagnostic.class').Contains('com/habitrain/lottery/api/skin/client/CustomSkinRenderPipeline'))
 
     # ------------------------------------------------- 11. model content validity (MC is strict)
     # Minecraft only accepts element rotation angles -45 / -22.5 / 0 / 22.5 / 45 and rejects the WHOLE

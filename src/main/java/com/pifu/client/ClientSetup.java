@@ -20,6 +20,7 @@ public final class ClientSetup implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        PifuRenderBindings.register();
         PifuMeshModels.register();
         // 樱花手雷特效实体渲染器（2026-12-13）。
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(

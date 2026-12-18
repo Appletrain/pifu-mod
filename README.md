@@ -6,44 +6,35 @@ Fabric 1.21.1 模组，mod id **`pifu`**。把 **Astryxion's Hats** 的全部帽
 | 项 | 值 |
 | --- | --- |
 | mod id | `pifu` |
-| 目标宿主 | `habitrain_lottery >= 1.1.43`（皮肤 API v3） |
+| 目标宿主 | `habitrain_lottery >= 1.3.0`（皮肤 API v3） |
 | 内容 | **349 顶帽子**（type `hat`）+ **32 套武器皮肤**（刀 18 / 枪 8 / 棍 5 / 手雷 1） |
 | 帽子物品 | `hats:<id>`（沿用移植版命名空间，资源一字节未改） |
 | 武器皮肤模型 | `starrailexpress:item/skins/<类型>/<id>` |
-| 产物 | `build/libs/pifu-1.21.1-1.0.0.jar`（同时复制到 `../临时/`） |
-
-> 本工程是**新建的独立工程**：`E:\pifu\pifu`（旧 `hats` / `skin_example`）与
-> `More-miscellaneous-modifications-for-the-Train-main`（主模组）**都没有被改动**，
-> 仍然可以作为对照与备份。
+| 产物 | `build/libs/pifu-1.21.1-1.0.0.jar`（工作区同步到 `dist/`） |
 
 ---
 
 ## 1. 构建
 
-```powershell
-$env:JAVA_HOME='E:\桌面\整合包\java21'
-Set-Location 'E:\pifu\pifu-mod'
-.\gradlew.bat --offline --no-daemon build      # build -> check -> verifyPifu（离线自检 50 项）
+先用工作区的 `build-all` 按顺序发布上游到 Maven Local。单仓构建需 Java 21，非 Windows 平台还需 PowerShell 7（`pwsh`）。
+
+```bash
+./gradlew build --no-daemon
 ```
 
-`build` 会：
+Windows 使用 `.\gradlew.bat build --no-daemon`。构建会执行六项 `verifyPifu*` 检查，生成发布包并归集到工作区 `dist/`。
 
-1. 编译 + `remapJar` 产出 `build/libs/pifu-1.21.1-1.0.0.jar`；
-2. 复制一份到 `../临时/`；
-3. 跑 `tools/Test-PifuJar.ps1`（50 项产物/资源/语言/字节码断言），失败即构建失败。
-
-编译依赖是 `libs/habitrain_lottery-1.1.43.jar`（由主模组源码 `.\gradlew remapJar` 构建得到）。
-**换主模组版本时**：新 JAR 丢进 `libs/`，改 `build.gradle` 的那一行 + `fabric.mod.json` 的
-`depends.habitrain_lottery` + `custom."habitrain_lottery:skin_api".version`。
+- 从 Maven 解析 `com.habitrain.lottery:habitrain_lottery:1.3.0:api`，编译版本在 `gradle.properties` 的 `lottery_version` 声明。
+- 将 `simplebedrockmodel-fabric-2.3.0.1+mc1.21.1.jar` 和其中 `META-INF/jars/mae-1.1.1.jar` 的副本放在工作区 `shared-libs/`，也可用 `-PappletrainSharedLibs=<dir>`、`APPLETRAIN_SHARED_LIBS` 或本仓 `libs/`。两者只用于编译。
 
 ### 客户端 / 服务端都要装
 
 ```text
 mods/
   pifu-1.21.1-1.0.0.jar
-  habitrain_lottery-1.1.43.jar
-  star_rail_express-4.3.0.jar
-  habitrain_core-2.0.19.jar
+  habitrain_lottery-1.3.0.jar
+  star_rail_express-5.0.0.jar
+  habitrain_core-2.1.2.jar
 ```
 
 帽子皮肤由 `habitrain_lottery_skins` 入口点在**两端各注册一次**，顺序必须一致：
@@ -62,7 +53,7 @@ mods/
 | 奖池声明 | `addToPool` / `includeInDefaultPools` | **已从 API 移除**；本模组本来就不声明奖池，无影响 |
 | 模型默认位置 | `starrailexpress:...` | `habitrain_lottery:item/skins/<type>/<id>`（仓库内不存在）→ 必须显式 `.model(...)` |
 | 注册失败语义 | 无回滚 | 抛异常会**回滚整个 provider**；本模组逐顶 `try/catch`，一顶撞 id 不会让 349 顶一起消失 |
-| 版本声明 | `custom.skin_api.version = 2`、`depends >= 1.1.18` | `version = 3`、`depends habitrain_lottery >= 1.1.43` + `habitrain_lottery_skin_api: "*"` |
+| 版本声明 | `custom.skin_api.version = 2`、`depends >= 1.1.18` | `version = 3`、`depends habitrain_lottery >= 1.3.0` + `habitrain_lottery_skin_api: "*"` |
 
 ### 2.2 删掉的「已经不存在」的集成（都是主模组 1.1.43 里没有的东西）
 
@@ -78,7 +69,7 @@ mods/
 
 > 帽子现在怎么发给玩家：在宿主的**开箱管理界面**里给箱子奖池加 `skin.hat/<id>` 条目并设权重
 > （编辑器会遍历已注册目录），或用命令 `/hlt skins unlock <玩家> hat <id>`，或走邮件附件。
-> 扩展无法通过任何公开 API 自己往奖池里塞条目——这是宿主的刻意设计。
+> 奖池由服务端 CrateConfigurationApi 读取和写回，沿用宿主的校验、版本冲突检测和持久化流程。
 
 ### 2.3 新增：哈比列车衣柜 ↔ 头顶帽子 双向同步
 
@@ -1218,7 +1209,7 @@ pifu-mod/
 「jar 里的数量 == 源码目录里的数量」（证明没有资源被 `processResources` 吃掉）
 + 「不低于移植基线」（帽子 349 / 武器皮肤 32 / 模型 701 / 贴图 417 / 动图 131）。
 
-- **元数据**：mod id / 三个入口点 / mixins 列表 / `depends habitrain_lottery >= 1.1.43` +
+- **元数据**：mod id / 三个入口点 / mixins 列表 / `depends habitrain_lottery >= 1.3.0` +
   `habitrain_lottery_skin_api: "*"` / `custom.skin_api.version == 3` / `skin_effects.version == 1`。
 - **mixin**：两个配置的 package 名、`required` 标志、注册的 mixin 类**都真实存在于 jar**、
   且退役的 4 个 mixin 没有残留。

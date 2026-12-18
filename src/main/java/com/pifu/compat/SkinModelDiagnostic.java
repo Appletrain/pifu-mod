@@ -2,7 +2,7 @@ package com.pifu.compat;
 
 import com.habitrain.lottery.api.skin.HabiSkinApi;
 import com.habitrain.lottery.api.skin.SkinDefinition;
-import com.habitrain.lottery.client.SkinClient;
+import com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline;
 import com.pifu.Hats;
 import com.pifu.client.render.helper.HatAnchorHelper;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -22,13 +22,13 @@ import java.util.Map;
  * {@link SkinClient#hasModel(String, String)}）原样打印到日志里。
  *
  * <h2>为什么需要它</h2>
- * 宿主的 {@code SkinClient.warnAboutMissingModels()} 是在 {@code ModelLoadingPlugin} 内、紧跟着
+ * 宿主的 {@code CustomSkinRenderPipeline.client().warnAboutMissingModels()} 是在 {@code ModelLoadingPlugin} 内、紧跟着
  * {@code ctx.addModels(...)} 调用的 —— 那一刻模型<b>还没烘焙</b>，于是它对<b>每一条</b>皮肤都会打印
  * "no such model could be baked"（实测 380/380 全中，连宿主作者自己的皮肤包也一样）。所以那条日志
  * 既不能证明也不能证伪"某个皮肤真的缺资源"。而衣柜里显示的"缺失资源"只在 GUI 里算，不写日志。
  *
  * <h2>它做什么</h2>
- * 进世界之后每 15 秒遍历所有已注册皮肤，调用宿主<b>同一个</b>公开方法 {@code SkinClient.hasModel}，
+ * 进世界之后每 15 秒遍历所有已注册皮肤，调用宿主<b>同一个</b>公开方法 {@code CustomSkinRenderPipeline.client().hasModel}，
  * 并把不可用的条目连同细分原因（基础模型 / 手持模型 / 模型 id）打进日志。结果不变时不重复打印。
  *
  * <p><b>为什么不立刻检查</b>：客户端启动完成（{@code CLIENT_STARTED}）时模型<b>还没有烘焙</b> ——
@@ -48,7 +48,7 @@ public final class SkinModelDiagnostic {
     /**
      * 重检间隔（tick）：60 秒。也覆盖 F3+T 资源重载后的重新烘焙。
      *
-     * <p>性能：这一轮要遍历 620+ 个皮肤逐个调宿主 {@code SkinClient.hasModel}（还带日志比对），
+     * <p>性能：这一轮要遍历 620+ 个皮肤逐个调宿主 {@code CustomSkinRenderPipeline.client().hasModel}（还带日志比对），
      * 原来 15 秒一次会周期性产生一次小卡顿；诊断日志本身不是玩法功能，拉长到 60 秒一次足够用。</p>
      */
     private static final int INTERVAL_TICKS = 1200;
@@ -172,13 +172,13 @@ public final class SkinModelDiagnostic {
                 int[] counts = perProvider.computeIfAbsent(provider, key -> new int[2]);
                 counts[1]++;
                 // 与衣柜完全一致的判定；公开 API，不依赖任何内部实现。
-                if (SkinClient.hasModel(skin.type(), skin.id())) {
+                if (CustomSkinRenderPipeline.client().hasModel(skin.type(), skin.id())) {
                     ok++;
                     counts[0]++;
                     continue;
                 }
-                boolean base = SkinClient.bakedModel(skin.model()) != null;
-                boolean hand = SkinClient.bakedModel(skin.model(true)) != null;
+                boolean base = CustomSkinRenderPipeline.client().bakedModel(skin.model()) != null;
+                boolean hand = CustomSkinRenderPipeline.client().bakedModel(skin.model(true)) != null;
                 unavailable.add(provider + ":" + skin.type() + "/" + skin.id()
                         + "[base=" + base + ",hand=" + hand + ",model=" + skin.model() + "]");
             }

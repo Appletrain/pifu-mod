@@ -15,6 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$exe = if ([IO.Path]::DirectorySeparatorChar -eq '\') { '.exe' } else { '' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 
 $jdkHome = $JavaHome
@@ -27,8 +28,8 @@ if ([string]::IsNullOrWhiteSpace($jdkHome)) {
     Write-Host 'FAIL | set JAVA_HOME (needs a JDK 21)' -ForegroundColor Red
     exit 1
 }
-$javac = Join-Path $jdkHome 'bin\javac.exe'
-$java = Join-Path $jdkHome 'bin\java.exe'
+$javac = Join-Path $jdkHome "bin\javac$exe"
+$java = Join-Path $jdkHome "bin\java$exe"
 if (-not (Test-Path $javac)) { Write-Host ("FAIL | javac not found at " + $javac) -ForegroundColor Red; exit 1 }
 
 $outDir = Join-Path $projectRoot 'build\geometry-test\classes'

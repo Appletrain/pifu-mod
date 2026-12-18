@@ -16,6 +16,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$exe = if ([IO.Path]::DirectorySeparatorChar -eq '\') { '.exe' } else { '' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $realSource = Join-Path $projectRoot 'src\main\java\com\pifu\compat\CratePoolAutoConfig.java'
 $realConfig = Join-Path $projectRoot 'src\main\java\com\pifu\Config.java'
@@ -31,14 +32,14 @@ if ([string]::IsNullOrWhiteSpace($jdkHome)) {
     if ($null -ne $javacCmd) { $jdkHome = Split-Path (Split-Path $javacCmd.Source -Parent) -Parent }
 }
 if ([string]::IsNullOrWhiteSpace($jdkHome)) { Write-Host 'FAIL | set JAVA_HOME (needs a JDK 21)' -ForegroundColor Red; exit 1 }
-$javac = Join-Path $jdkHome 'bin\javac.exe'
-$java = Join-Path $jdkHome 'bin\java.exe'
+$javac = Join-Path $jdkHome "bin\javac$exe"
+$java = Join-Path $jdkHome "bin\java$exe"
 if (-not (Test-Path $javac)) { Write-Host "FAIL | javac not found: $javac" -ForegroundColor Red; exit 1 }
 
 # gson jar (CratePoolAutoConfig uses Gson for the JSON tree).
 # Pick the NEWEST version: JsonParser.parseString needs gson >= 2.8.6, and the cache usually
 # holds several old copies (2.8.1 sorts above 2.10.1 as a plain string, hence the [version] cast).
-$gson = Get-ChildItem (Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1\com.google.code.gson\gson') -Recurse -Filter 'gson-*.jar' -ErrorAction SilentlyContinue |
+$gson = Get-ChildItem (Join-Path $HOME '.gradle\caches\modules-2\files-2.1\com.google.code.gson\gson') -Recurse -Filter 'gson-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notlike '*-sources.jar' -and $_.Name -notlike '*-javadoc.jar' } |
     ForEach-Object {
         $raw = $_.Name -replace '^gson-', '' -replace '\.jar$', ''
@@ -80,7 +81,7 @@ if ($registrarText -notmatch 'WEAPON_TYPES\s*=\s*List\.of\("knife",\s*"revolver"
 }
 
 # ------------------------------------------------------------------ stub tree
-$work = Join-Path $env:TEMP ('pifu-crate-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$work = Join-Path ([IO.Path]::GetTempPath()) ('pifu-crate-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $src = Join-Path $work 'src'
 function New-Stub {
     param([string]$Relative, [string]$Body)
@@ -134,6 +135,19 @@ public final class HabiSkinApi {
     public static List<SkinDefinition> registrations() { return List.copyOf(REGS); }
     public static Optional<String> providerOf(String type, String id) {
         return Optional.ofNullable(PROVIDERS.get(type + "/" + id));
+    }
+}
+'@
+
+New-Stub 'com\habitrain\lottery\api\bridge\CrateConfigurationApi.java' @'
+package com.habitrain.lottery.api.bridge;
+import com.habitrain.lottery.crate.CrateService;
+public final class CrateConfigurationApi {
+    public static Service service() { return new Service(); }
+    public static final class Service {
+        public String configJson() { return CrateService.configJson(); }
+        public boolean applyConfigJson(String value) { return CrateService.applyConfigJson(value); }
+        public String configError() { return CrateService.configError(); }
     }
 }
 '@
@@ -954,7 +968,7 @@ Write-Host "=== compiling real CratePoolAutoConfig against host stubs ==="
 if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL | javac failed' -ForegroundColor Red; exit 1 }
 
 Write-Host "=== running behaviour assertions ==="
-& $java '-Dfile.encoding=UTF-8' -cp ($classes + ';' + $gsonJar) Harness
+& $java '-Dfile.encoding=UTF-8' -cp ($classes + [IO.Path]::PathSeparator + $gsonJar) Harness
 $code = $LASTEXITCODE
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 exit $code

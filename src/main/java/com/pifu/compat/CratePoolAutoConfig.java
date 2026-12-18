@@ -9,7 +9,7 @@ import com.habitrain.lottery.api.player.HabiCardKind;
 import com.habitrain.lottery.api.skin.HabiSkinApi;
 import com.habitrain.lottery.api.skin.SkinDefinition;
 import com.habitrain.lottery.api.skin.SkinQuality;
-import com.habitrain.lottery.crate.CrateService;
+import com.habitrain.lottery.api.bridge.CrateConfigurationApi;
 import com.pifu.Config;
 import com.pifu.Hats;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -42,7 +42,7 @@ import java.util.TreeSet;
  *   <li><b>只在空池上启用箱子</b>：只有当某箱原本「没有任何正权重条目」时，我们才顺手把它启用
  *       （否则新世界的六个内置箱全是停用空池，装了 mod 也开不出东西）。服主自己配置过的箱子
  *       即便被停用，我们也不碰。</li>
- *   <li><b>走宿主自己的校验与落盘</b>：调用 {@link CrateService#applyConfigJson(String)}，
+ *   <li><b>走宿主自己的校验与落盘</b>：调用 {@link CrateConfigurationApi.Service#applyConfigJson(String)}，
  *       它会逐箱 {@code validateMetadata + validatePool}、原子写盘并刷新运行期目录。
  *       校验不过就整体回滚（我们什么都不改），所以不可能写出一份宿主不认的配置。</li>
  *   <li><b>失败绝不影响游戏</b>：全部包在 {@code try/catch(Throwable)} 里，只记一次日志。</li>
@@ -239,7 +239,7 @@ public final class CratePoolAutoConfig {
                     redSkipped.size(), redSkipped);
         }
 
-        JsonObject root = JsonParser.parseString(CrateService.configJson()).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(CrateConfigurationApi.service().configJson()).getAsJsonObject();
         JsonObject crates = child(root, "crates");
         if (crates == null || child(crates, "woodland") == null) {
             Hats.LOGGER.warn("[pifu] 宿主的开箱配置尚未就绪（crates 缺失），本次跳过自动入池；修好配置后下次开服会重试");
@@ -338,10 +338,10 @@ public final class CratePoolAutoConfig {
         }
         normalizeRequired(child(crates, PRISMATIC));
 
-        if (!CrateService.applyConfigJson(GSON.toJson(root))) {
+        if (!CrateConfigurationApi.service().applyConfigJson(GSON.toJson(root))) {
             Hats.LOGGER.error("[pifu] 自动入池写入失败（宿主返回 {}），本次未改动开箱配置；"
                             + "可在 Mod Menu → 开箱管理里手工添加，或检查 crates.json 是否被手改坏",
-                    CrateService.configError());
+                    CrateConfigurationApi.service().configError());
             return;
         }
         Hats.LOGGER.info("[pifu] 开箱奖池已自动更新：新增 {} 条皮肤条目（{}）+ {} 条绿苹果/角色卡，"

@@ -16,11 +16,43 @@ base {
     archivesName = project.archives_base_name + (privateContent ? "-private" : "")
 }
 
+loom {
+    accessWidenerPath = file("src/main/resources/pifu.accesswidener")
+}
+
 repositories {
+    mavenLocal()
+    def user = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+    def token = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+    if (user && token) {
+        maven {
+            url = uri("https://maven.pkg.github.com/Appletrain/star-rail-express")
+            credentials {
+                username = user
+                password = token
+            }
+            content { includeGroup "org.agmas" }
+        }
+        maven {
+            url = uri("https://maven.pkg.github.com/Appletrain/More-miscellaneous-modifications-for-the-Train")
+            credentials {
+                username = user
+                password = token
+            }
+            content { includeGroup "com.habitrain.lottery" }
+        }
+    }
     maven { url "https://maven.fabricmc.net/" }
     mavenCentral()
-    // 皮肤 API 的提供者（哈比列车抽奖补齐 habitrain_lottery）以本地 JAR 形式放在 libs/ 下
-    flatDir { dirs "libs" }
+}
+
+def resolveVendorJar = { String filename ->
+    def shared = providers.gradleProperty("appletrainSharedLibs").orElse(providers.environmentVariable("APPLETRAIN_SHARED_LIBS"))
+    def candidates = [file("libs/$filename"), file("../../shared-libs/$filename")]
+    if (shared.present) candidates.add(0, file("${shared.get()}/$filename"))
+    def vendor = candidates.find { it.isFile() }
+    if (!vendor) throw new GradleException("Missing $filename in shared-libs/ or libs/")
+    files(vendor)
 }
 
 dependencies {
@@ -29,17 +61,16 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    // 皮肤 API v3 的提供者。1.1.66 = 当前服主线上版本（含 SkinPreviewContext / DisguiseIdentityBridge）；API 版本仍是 v3。
-    // 编译期必需；运行期玩家也必须装同一份（>= 1.1.51，见 fabric.mod.json）。
-    // 换主模组版本时：把新 JAR 丢进 libs/，改这一行与 fabric.mod.json 的 depends 即可。
-    modImplementation files("libs/habitrain_lottery-1.1.66.jar")
+    modCompileOnly("com.habitrain.lottery:habitrain_lottery:${project.lottery_version}:api") { transitive = false }
+    modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:api") { transitive = false }
+
 
     // SimpleBedrockModel（整合包已装，见 fabric.mod.json 的 depends）。
     // 只需要编译期可见 —— 运行期由整合包里的 simplebedrockmodel 提供，不打进我们的 jar。
-    modCompileOnly files("libs/simplebedrockmodel-fabric-2.3.0.1+mc1.21.1.jar")
+    modCompileOnly resolveVendorJar("simplebedrockmodel-fabric-2.3.0.1+mc1.21.1.jar")
     // SBM 的类签名里带 mae（com.maydaymemory.mae）的类型，编译期需要它的类文件；
     // 运行期这个 jar 是 SBM 内嵌的（META-INF/jars/mae-1.1.1.jar），不会重复打进来。
-    modCompileOnly files("libs/mae-1.1.1.jar")
+    modCompileOnly resolveVendorJar("mae-1.1.1.jar")
 }
 
 processResources {
@@ -72,8 +103,10 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-// 构建完成后把发布 JAR 复制到工作区的 临时/ 目录，方便直接拿去做测试。
-def releaseOutputDir = rootProject.file("../临时")
+// Private assets must never be included in the shared distribution.
+def releaseOutputDir = privateContent ? file("build/release") :
+        providers.gradleProperty("appletrainDistDir").map { file(it) }
+                .orElse(file("../../dist").isDirectory() ? file("../../dist") : file("build/release")).get()
 
 tasks.register("copyReleaseJar", Copy) {
     dependsOn(tasks.named("remapJar"))
@@ -90,12 +123,14 @@ tasks.named("assemble") {
 // 指向已废弃宿主 API 的引用等）。游戏内运行时（注册、渲染、装备同步）只能在
 // 真实客户端/服务端验收，这里覆盖的是能离线证明的部分。
 // ---------------------------------------------------------------------------
+def powerShell = File.separator == '\\' ? 'powershell' : 'pwsh'
+
 tasks.register("verifyPifu", Exec) {
     group = 'verification'
     description = '离线校验 pifu 包：jar 条目/资源/语言/mixins/皮肤清单断言'
     dependsOn(tasks.named("assemble"))
     environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Test-PifuJar.ps1").absolutePath
 }
 
@@ -105,7 +140,7 @@ tasks.register("verifyPifuCrates", Exec) {
     group = 'verification'
     description = '离线行为校验：开箱奖池自动写入（真跑 CratePoolAutoConfig + 宿主桩件，76 项断言）'
     environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Test-CratePoolWrite.ps1").absolutePath
 }
 
@@ -113,7 +148,7 @@ tasks.register("verifyPifuResources", Exec) {
     group = 'verification'
     description = '离线回归：zipfs 纪律（别的实例已打开时不得再 newFileSystem，2026-09-28 崩溃）'
     environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Test-ModResources.ps1").absolutePath
 }
 
@@ -125,7 +160,7 @@ tasks.register("verifyPifuSprites", Exec) {
     description = '离线回归：每个已注册皮肤的贴图引用与 particle 精灵都能解析（衣柜"缺少资源"）'
     dependsOn(tasks.named("assemble"))
     environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Audit-SkinSprites.ps1").absolutePath
 }
 
@@ -136,7 +171,7 @@ tasks.register("verifyPifuGeometry", Exec) {
     group = 'verification'
     description = '离线单元测试：自建几何的四边形数学（任意 Euler 旋转 / 缠绕 / UV / 法线打包）'
     environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Test-PifuQuadMath.ps1").absolutePath
 }
 
@@ -146,9 +181,10 @@ tasks.register("verifyPifuGeometry", Exec) {
 //   InjectionError: ... failed injection check, (0/1) succeeded. Scanned 0 target(s).
 // 其它离线门禁都查不出这类错（要真机 Mixin），所以用 javap 对着 Loom 的映射 jar 静态校验。
 tasks.register("verifyPifuMixins", Exec) {
+    environment 'JAVA_HOME', (System.getenv('JAVA_HOME') ?: System.getProperty('java.home'))
     group = 'verification'
-    description = '离线回归：所有注入 Minecraft 类的 mixin 目标方法存在且可注入（防启动崩溃）'
-    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    description = '离线回归：生产源码与资源不得重新声明 Mixin，验证渲染入口'
+    commandLine powerShell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', file("tools/Test-MixinTargets.ps1").absolutePath,
             '-ProjectRoot', projectDir.absolutePath
 }

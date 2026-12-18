@@ -128,7 +128,7 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
          }
       }
       if (inWardrobePreview) {
-         ItemStack previewed = com.pifu.client.compat.MainModPreview.previewedStack();
+         ItemStack previewed = com.pifu.client.compat.MainModPreview.previewedStack(entity);
          if (!previewed.isEmpty()) {
             hat = previewed;
             source = "预览";
@@ -252,10 +252,16 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
    private ModelPart resolveBodyPartRaw(EntityModel<T> model) {
-      for (Class<?> type = model.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-         for (java.lang.reflect.Field field : type.getDeclaredFields()) {
+      if (model instanceof net.minecraft.client.model.QuadrupedModel<?> quadruped) return quadruped.body;
+      if (model instanceof net.minecraft.client.model.HierarchicalModel<?> tree) {
+         ModelPart body = findNamedBodyPart(tree.root(), new java.util.HashSet<>());
+         if (body != null) return body;
+      }
+      // Custom model classes have no common torso contract. Never open private vanilla fields.
+      Class<?> type = model.getClass();
+      if (!type.getName().startsWith("net.minecraft.")) {
+         for (java.lang.reflect.Field field : type.getFields()) {
             try {
-               field.setAccessible(true);
                Object value = field.get(model);
                if (!(value instanceof ModelPart part)) {
                   continue;

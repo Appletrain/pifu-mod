@@ -1,130 +1,25 @@
 package com.pifu.placement;
 
+import com.habitrain.lottery.api.skin.HabiSkinApi;
+import com.habitrain.lottery.api.skin.SkinItems;
+import com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-import java.lang.reflect.Method;
-import java.util.Optional;
-
-/**
- * 用主 mod 的 {@code SkinItems.preview(entry)} 造一件「只用于预览/摆放」的物品栈。
- *
- * <p>全程反射：主 mod 不在或版本不匹配时返回 {@link ItemStack#EMPTY}，
- * 摆放功能自然不显示，但客户端照常启动。</p>
- */
+/** Resolve the same item and model as the wardrobe, including explicitly overridden model paths. */
 public final class SkinStacks {
-
-    private static Method preview;
-    private static Method entryOf;
-    private static Method fromEntry;
-    private static Method modelOf;
-    private static Method bakedModelMethod;
-    private static boolean resolved;
-    private static boolean broken;
-
-    private SkinStacks() {
-    }
-
-    private static synchronized boolean resolve() {
-        if (resolved) {
-            return !broken;
-        }
-        resolved = true;
-        try {
-            Class<?> items = Class.forName("com.habitrain.lottery.api.skin.SkinItems");
-            preview = items.getMethod("preview", String.class);
-            try {
-                entryOf = items.getMethod("entryOf", ItemStack.class);
-            } catch (NoSuchMethodException ignored) {
-                entryOf = null;
-            }
-            try {
-                Class<?> api = Class.forName("com.habitrain.lottery.api.skin.HabiSkinApi");
-                fromEntry = api.getMethod("fromEntry", String.class);
-                Class<?> definition = Class.forName("com.habitrain.lottery.api.skin.SkinDefinition");
-                modelOf = definition.getMethod("model", boolean.class);
-            } catch (Throwable ignored) {
-                fromEntry = null;
-                modelOf = null;
-            }
-            try {
-                Class<?> client = Class.forName("com.habitrain.lottery.client.SkinClient");
-                bakedModelMethod = client.getMethod("bakedModel", net.minecraft.resources.ResourceLocation.class);
-            } catch (Throwable ignored) {
-                bakedModelMethod = null;
-            }
-        } catch (Throwable ex) {
-            broken = true;
-            com.pifu.Hats.LOGGER.info("[pifu] 主 mod 的 SkinItems.preview 不可用（{}），自定义摆放不显示", ex.toString());
-        }
-        return !broken;
-    }
-
-    /** 物品上的皮肤条目键（{@code hat/xxx} / {@code back/xxx}）；不是皮肤物品返回 {@code null}。 */
+    private SkinStacks() {}
     public static String entryOf(ItemStack stack) {
-        if (stack == null || stack.isEmpty() || !resolve() || entryOf == null) {
-            return null;
-        }
-        try {
-            Object value = entryOf.invoke(null, stack);
-            return value instanceof String text && !text.isEmpty() ? text : null;
-        } catch (Throwable ex) {
-            return null;
-        }
+        return stack == null || stack.isEmpty() ? null : SkinItems.entryOf(stack);
     }
-
     public static ItemStack preview(String entry) {
-        if (entry == null || entry.isEmpty() || !resolve()) {
-            return ItemStack.EMPTY;
-        }
-        try {
-            Object value = preview.invoke(null, entry);
-            if (value instanceof Optional<?> optional) {
-                value = optional.orElse(null);
-            }
-            return value instanceof ItemStack stack ? stack : ItemStack.EMPTY;
-        } catch (Throwable ex) {
-            return ItemStack.EMPTY;
-        }
+        return entry == null || entry.isEmpty() ? ItemStack.EMPTY : SkinItems.preview(entry);
     }
-
-    /**
-     * 这件皮肤自己的模型 id（{@code SkinDefinition#model(false)}），拿不到返回 {@code null}。
-     *
-     * <p>用途（2026-11-30）：摆件以前只拿"纸"去画、把换模型完全交给宿主，宿主换不上时
-     * 屏幕上就是一张纸。拿到 id 后自己查模型并显式传给 {@code ItemRenderer.render}，
-     * 与主 mod {@code BackSkinLayer} 的做法一致。</p>
-     */
-    public static net.minecraft.resources.ResourceLocation modelId(String entry) {
-        if (entry == null || entry.isEmpty() || !resolve() || fromEntry == null || modelOf == null) {
-            return null;
-        }
-        try {
-            Object optional = fromEntry.invoke(null, entry);
-            Object definition = optional instanceof Optional<?> opt ? opt.orElse(null) : optional;
-            if (definition == null) {
-                return null;
-            }
-            Object value = modelOf.invoke(definition, false);
-            return value instanceof net.minecraft.resources.ResourceLocation id ? id : null;
-        } catch (Throwable ex) {
-            return null;
-        }
+    public static ResourceLocation modelId(String entry) {
+        return entry == null ? null : HabiSkinApi.fromEntry(entry).map(def -> def.model(false)).orElse(null);
     }
-
-    /**
-     * 调用宿主 {@code SkinClient.bakedModel(ResourceLocation)} 解析该皮肤对应的已烘焙模型；
-     * 宿主不可用或模型缺失时返回 {@code null}。
-     */
-    public static net.minecraft.client.resources.model.BakedModel bakedModel(
-            net.minecraft.resources.ResourceLocation id) {
-        if (id == null || !resolve() || bakedModelMethod == null) {
-            return null;
-        }
-        try {
-            Object value = bakedModelMethod.invoke(null, id);
-            return value instanceof net.minecraft.client.resources.model.BakedModel model ? model : null;
-        } catch (Throwable ex) {
-            return null;
-        }
+    public static BakedModel bakedModel(ResourceLocation id) {
+        return id == null ? null : CustomSkinRenderPipeline.client().bakedModel(id);
     }
 }

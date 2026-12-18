@@ -434,5 +434,7 @@
   "screen.sre.skins.revolver.pifu_rhino_pistol.name": "Rhino Pistol",
   "screen.sre.skins.revolver.pifu_rhino_pistol.desc": "A chunky revolver that feels like a small rhino in your hand. (by An Yan)",
   "screen.sre.skins.revolver.pifu_jessica_deagle.name": "Jessica Desert Eagle",
-  "screen.sre.skins.revolver.pifu_jessica_deagle.desc": "Jessica's silver-grey Desert Eagle. (by An Yan)"
+  "screen.sre.skins.revolver.pifu_jessica_deagle.desc": "Jessica's silver-grey Desert Eagle. (by An Yan)",
+  "pifu.placement.open": "Placement",
+  "pifu.placement.open.tooltip": "Place and adjust up to %s hats or back accessories. F7 also opens this menu."
 }

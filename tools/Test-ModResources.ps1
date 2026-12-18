@@ -21,6 +21,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$exe = if ([IO.Path]::DirectorySeparatorChar -eq '\') { '.exe' } else { '' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -34,11 +35,11 @@ if ([string]::IsNullOrWhiteSpace($jdkHome)) {
     if ($null -ne $javacCmd) { $jdkHome = Split-Path (Split-Path $javacCmd.Source -Parent) -Parent }
 }
 if ([string]::IsNullOrWhiteSpace($jdkHome)) { Write-Host 'FAIL | set JAVA_HOME (needs a JDK 21)' -ForegroundColor Red; exit 1 }
-$javac = Join-Path $jdkHome 'bin\javac.exe'
-$java = Join-Path $jdkHome 'bin\java.exe'
+$javac = Join-Path $jdkHome "bin\javac$exe"
+$java = Join-Path $jdkHome "bin\java$exe"
 if (-not (Test-Path $javac)) { Write-Host "FAIL | javac not found: $javac" -ForegroundColor Red; exit 1 }
 
-$work = Join-Path $env:TEMP ('pifu-modres-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$work = Join-Path ([IO.Path]::GetTempPath()) ('pifu-modres-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $src = Join-Path $work 'src'
 $classes = Join-Path $work 'classes'
 $content = Join-Path $work 'content'
@@ -216,7 +217,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL | javac (probe) failed' -ForegroundC
 $jar = Join-Path $work 'dummy-mod.jar'
 # Use the JDK jar tool: it writes explicit directory entries, which the classloader needs for
 # getResource("<dir>") to resolve. (Gradle's jar task does the same, so this matches real mod jars.)
-$jarTool = Join-Path $jdkHome 'bin\jar.exe'
+$jarTool = Join-Path $jdkHome "bin\jar$exe"
 Push-Location $content
 try { & $jarTool cf $jar . } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { Write-Host 'FAIL | jar tool failed' -ForegroundColor Red; exit 1 }
