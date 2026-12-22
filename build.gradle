@@ -71,6 +71,129 @@ dependencies {
     // SBM 的类签名里带 mae（com.maydaymemory.mae）的类型，编译期需要它的类文件；
     // 运行期这个 jar 是 SBM 内嵌的（META-INF/jars/mae-1.1.1.jar），不会重复打进来。
     modCompileOnly resolveVendorJar("mae-1.1.1.jar")
+
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.0"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+afterEvaluate {
+    def namedCompile = configurations.findByName("minecraftNamedCompile")
+    if (namedCompile != null) {
+        configurations.testCompileClasspath.extendsFrom(namedCompile)
+    }
+    def namedRuntime = configurations.findByName("minecraftNamedRuntime")
+    if (namedRuntime != null) {
+        configurations.testRuntimeClasspath.extendsFrom(namedRuntime)
+    }
+}
+
+def workspacePathHash = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(rootDir.canonicalPath.getBytes("UTF-8"))
+        .encodeHex().toString().substring(0, 12)
+def stagedTestRuntimeBase = new File(gradle.gradleUserHomeDir, "pifu-mod-test-runtime/${workspacePathHash}")
+if (stagedTestRuntimeBase.isDirectory()) {
+    stagedTestRuntimeBase.listFiles()?.each { child ->
+        if (!child.isDirectory()) return
+        def matcher = (child.name =~ /^run-(\d+)-[0-9a-f]+$/)
+        if (!matcher.matches()) return
+        try {
+            long pid = Long.parseLong(matcher.group(1))
+            if (pid != ProcessHandle.current().pid()
+                    && !ProcessHandle.of(pid).map { it.isAlive() }.orElse(false)) {
+                child.deleteDir()
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+}
+def testRunInvocationId = "${ProcessHandle.current().pid()}-${UUID.randomUUID().toString().substring(0, 8)}"
+def stagedTestInvocationDir = new File(stagedTestRuntimeBase, "run-${testRunInvocationId}")
+def stagedTestRuntimeDir = new File(stagedTestInvocationDir, "classpath")
+def stagedTestTempDir = new File(stagedTestInvocationDir, "tmp")
+def stagedTestBinaryResultsDir = new File(stagedTestInvocationDir, "binary-results")
+def stagedTestXmlReportDir = new File(stagedTestInvocationDir, "junit-xml")
+def stagedTestHtmlReportDir = new File(stagedTestInvocationDir, "html-report")
+
+tasks.register("stageTestRuntime", Sync) {
+    dependsOn(tasks.named("testClasses"))
+    into(stagedTestRuntimeDir)
+    from(sourceSets.test.output.classesDirs) {
+        into("test")
+    }
+    def testResources = sourceSets.test.output.resourcesDir
+    if (testResources != null) {
+        from(testResources) {
+            into("test")
+        }
+    }
+    from(sourceSets.main.output) {
+        into("main")
+    }
+    from(configurations.testRuntimeClasspath) {
+        into("libs")
+    }
+}
+
+def copyDirectoryBestEffort
+copyDirectoryBestEffort = { File srcDir, File dstDir ->
+    if (srcDir == null || !srcDir.isDirectory()) return
+    dstDir.mkdirs()
+    srcDir.listFiles()?.each { entry ->
+        File target = new File(dstDir, entry.name)
+        if (entry.isDirectory()) {
+            copyDirectoryBestEffort(entry, target)
+        } else {
+            java.nio.file.Files.copy(
+                    entry.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+def cleanupStagedTestRuntime = tasks.register("cleanupStagedTestRuntime") {
+    def publishedXmlDir = layout.buildDirectory.dir("test-results/test")
+    def publishedHtmlDir = layout.buildDirectory.dir("reports/tests/test")
+    doLast {
+        try {
+            stagedTestRuntimeBase.mkdirs()
+            File lockFile = new File(stagedTestRuntimeBase, "publish-reports.lock")
+            try (def raf = new java.io.RandomAccessFile(lockFile, "rw");
+                 def channel = raf.getChannel();
+                 def lock = channel.lock()) {
+                copyDirectoryBestEffort(stagedTestXmlReportDir, publishedXmlDir.get().asFile)
+                copyDirectoryBestEffort(stagedTestHtmlReportDir, publishedHtmlDir.get().asFile)
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            stagedTestInvocationDir.deleteDir()
+        } catch (Throwable ignored) {
+        }
+    }
+}
+
+tasks.named("test", Test).configure {
+    useJUnitPlatform()
+    workingDir = stagedTestTempDir
+    systemProperty 'file.encoding', 'UTF-8'
+    systemProperty 'java.io.tmpdir', stagedTestTempDir.absolutePath
+    binaryResultsDirectory.set(stagedTestBinaryResultsDir)
+    reports.junitXml.outputLocation.set(stagedTestXmlReportDir)
+    reports.html.outputLocation.set(stagedTestHtmlReportDir)
+    doFirst {
+        stagedTestTempDir.mkdirs()
+    }
+    dependsOn(tasks.named("stageTestRuntime"))
+    finalizedBy(cleanupStagedTestRuntime)
+    // Stage classes and JARs under Gradle home so Windows non-ASCII workspace paths never break test workers.
+    testClassesDirs = files(new File(stagedTestRuntimeDir, "test"))
+    classpath = files(
+            new File(stagedTestRuntimeDir, "test"),
+            new File(stagedTestRuntimeDir, "main")
+    ) + fileTree(new File(stagedTestRuntimeDir, "libs")) {
+        include("*.jar")
+    }
 }
 
 processResources {

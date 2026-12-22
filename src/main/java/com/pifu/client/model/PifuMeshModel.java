@@ -1,12 +1,10 @@
 package com.pifu.client.model;
 
-import com.pifu.client.model.PifuGeometry.Element;
-import com.pifu.client.model.PifuGeometry.Face;
 import com.pifu.client.model.PifuGeometry.Mesh;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.renderer.v1.Renderer;
@@ -20,7 +18,6 @@ import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
 import net.minecraft.client.renderer.block.model.ItemTransforms;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.Material;
@@ -39,13 +36,12 @@ import net.minecraft.world.level.block.state.BlockState;
  *   <li><b>基座</b>（{@link #base}）＝作者写的、vanilla 能表达的元素 + {@code display} + 粒子精灵。
  *       导入工具会把"能表达的那部分"原样留在 base 里（连 {@code name}/{@code shade}/{@code color} 等元数据），
  *       所以宿主与任何按元素读取的逻辑看到的，与作者自己导出的那份模型一致。</li>
- *   <li><b>几何</b>＝vanilla 表达不出来的元素（多轴 Euler、非 ±22.5/±45 的角度、超出 [-16,32] 的坐标），
- *       由这里生成四边形。数学在 {@link PifuQuadMath}（不依赖 MC，另有离线单元测试）。</li>
+ *   <li><b>几何</b>（{@link PifuBakedGeometry}）＝vanilla 表达不出来的元素（多轴 Euler、非 ±22.5/±45 的角度、
+ *       超出 [-16,32] 的坐标），在同一资源周期内按规范网格与材质共享已烘焙四边形，避免随动态基础模型重复分配。</li>
  * </ul>
  *
- * <p>两边互不重叠，因此叠加不会重复绘制。顶点打包与哈比列车皮肤包 {@code habitrain_skins} 的
- * {@code ClawMeshModel} 一致（每顶点 8 个 int：位置 xyz 原始 float 位、颜色 -1、UV 走
- * {@link TextureAtlasSprite}、光照 0、法线打包）——那是在 1.21.1 上真机验证过的写法。</p>
+ * <p>两边互不重叠，因此叠加不会重复绘制。{@link #mergedCache} 保留在包装实例内部，因为它合并了当前
+ * {@link #base} 的四边形列表，跨实例共享会让旧基础几何或材质串台。</p>
  */
 public final class PifuMeshModel implements BakedModel {
 
@@ -56,21 +52,36 @@ public final class PifuMeshModel implements BakedModel {
     private static volatile RenderMaterial noAoMaterial;
 
     private final BakedModel base;
+    private final PifuBakedGeometry geometry;
     private final List<BakedQuad> quads;
     /**
      * 性能：物品渲染每帧都会以 (null, null) 调 {@link #getQuads}，旧实现每次都要新建 ArrayList 并把
      * 上万个四边形指针复制一遍（8304 面的模型 ≈ 3.3 万 quad ≈ 每帧 260 KB 垃圾 ✗）。这里把合并结果
-     * 缓存为不可变快照，用 base 首个 quad 的身份 + 大小判断是否需要重算 ✓；线程安全且只在真正变化时重建 ✓。
+     * 缓存为当前包装实例内的不可变快照，用 base 首个 quad 的身份 + 大小判断是否需要重算 ✓。
      */
     private volatile MergedCache mergedCache;
     /** 拿不到贴图精灵而被丢掉的面数（诊断用：>0 说明几何会缺块，贴图多半没解析出来）。 */
     private final int skippedFaces;
 
+    public PifuMeshModel(BakedModel base, PifuBakedGeometry geometry) {
+        this.base = Objects.requireNonNull(base, "base");
+        this.geometry = Objects.requireNonNull(geometry, "geometry");
+        this.quads = geometry.quads();
+        this.skippedFaces = geometry.skippedFaces();
+    }
+
     public PifuMeshModel(BakedModel base, Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter) {
-        this.base = base;
-        int[] skipped = new int[1];
-        this.quads = build(mesh, textureGetter, skipped);
-        this.skippedFaces = skipped[0];
+        this(base, PifuBakedGeometry.bake(mesh, textureGetter));
+    }
+
+    /** 当前包装所持有的基础模型。 */
+    public BakedModel baseModel() {
+        return base;
+    }
+
+    /** 当前包装所引用的共享自建几何。 */
+    public PifuBakedGeometry bakedGeometry() {
+        return geometry;
     }
 
     /** 自建四边形的数量（真机日志用它证明几何确实被接管了）。 */
@@ -83,83 +94,9 @@ public final class PifuMeshModel implements BakedModel {
         return skippedFaces;
     }
 
-    private static List<BakedQuad> build(Mesh mesh, Function<Material, TextureAtlasSprite> textureGetter, int[] skipped) {
-        List<BakedQuad> quads = new ArrayList<>();
-        boolean[] swappedFlag = new boolean[1];
-        for (Element element : mesh.elements()) {
-            PifuQuadMath.RotationMatrix rotMatrix = PifuQuadMath.RotationMatrix.of(element.rotation());
-            for (Map.Entry<Direction, Face> entry : element.faces().entrySet()) {
-                BakedQuad quad = bakeFace(element, rotMatrix, swappedFlag, entry.getKey(), entry.getValue(), textureGetter);
-                if (quad != null) {
-                    quads.add(quad);
-                } else {
-                    skipped[0]++;
-                }
-            }
-        }
-        return Collections.unmodifiableList(quads);
-    }
-
-    private static BakedQuad bakeFace(Element element, PifuQuadMath.RotationMatrix rotMatrix, boolean[] swappedFlag,
-                                      Direction direction, Face face,
-                                      Function<Material, TextureAtlasSprite> textureGetter) {
-        TextureAtlasSprite sprite;
-        try {
-            sprite = textureGetter.apply(new Material(TextureAtlas.LOCATION_BLOCKS, face.texture()));
-        } catch (RuntimeException error) {
-            return null;                                   // 拿不到精灵就只跳过这一面，不让整件皮肤失效
-        }
-        if (sprite == null) {
-            return null;
-        }
-
-        int index = faceIndex(direction);
-        float[][] corners = PifuQuadMath.quad(index, element.from(), element.to(),
-                rotMatrix, element.origin(), swappedFlag);
-        int[][] uvCorners = PifuQuadMath.uvCorners(index);
-        int uvRot = face.uvRotation();
-        if (uvRot != 0) {
-            for (int corner = 0; corner < 4; corner++) {
-                uvCorners[corner] = PifuQuadMath.rotateUvCorner(uvCorners[corner], uvRot);
-            }
-        }
-        // quad() 可能交换过角 1 与角 3 来校正缠绕，UV 要跟着换
-        if (swappedFlag[0]) {
-            int[] swapped = uvCorners[1];
-            uvCorners[1] = uvCorners[3];
-            uvCorners[3] = swapped;
-        }
-        float[] faceNormal = PifuQuadMath.normal(corners);
-        int packedNormal = PifuQuadMath.packNormal(faceNormal);
-
-        int[] vertices = new int[32];
-        for (int corner = 0; corner < 4; corner++) {
-            int offset = corner * 8;
-            float u = uvCorners[corner][0] == 0 ? face.u1() : face.u2();
-            float v = uvCorners[corner][1] == 0 ? face.v1() : face.v2();
-            vertices[offset] = Float.floatToRawIntBits(corners[corner][0] / 16.0F);
-            vertices[offset + 1] = Float.floatToRawIntBits(corners[corner][1] / 16.0F);
-            vertices[offset + 2] = Float.floatToRawIntBits(corners[corner][2] / 16.0F);
-            vertices[offset + 3] = -1;                     // 0xFFFFFFFF：不染色
-            vertices[offset + 4] = Float.floatToRawIntBits(sprite.getU(u / 16.0F));
-            vertices[offset + 5] = Float.floatToRawIntBits(sprite.getV(v / 16.0F));
-            vertices[offset + 6] = 0;                      // 光照由渲染器给
-            vertices[offset + 7] = packedNormal;
-        }
-        Direction lightFace = Direction.getNearest(faceNormal[0], faceNormal[1], faceNormal[2]);
-        return new BakedQuad(vertices, -1, lightFace, sprite, true);
-    }
-
     /** {@link Direction} → {@link PifuQuadMath} 的面序号（枚举次序与这里不同，必须显式映射）。 */
     static int faceIndex(Direction direction) {
-        return switch (direction) {
-            case NORTH -> PifuQuadMath.NORTH;
-            case SOUTH -> PifuQuadMath.SOUTH;
-            case WEST -> PifuQuadMath.WEST;
-            case EAST -> PifuQuadMath.EAST;
-            case UP -> PifuQuadMath.UP;
-            case DOWN -> PifuQuadMath.DOWN;
-        };
+        return PifuBakedGeometry.faceIndex(direction);
     }
 
     // ---------------------------------------------------------------- BakedModel
