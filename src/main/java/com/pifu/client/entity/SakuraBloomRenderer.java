@@ -61,7 +61,7 @@ public final class SakuraBloomRenderer extends EntityRenderer<SakuraBloomEntity>
             .registerTypeAdapter(CubesItem.class, new CubesItem.Deserializer())
             .registerTypeAdapter(AnimationKeyframes.class, new AnimationKeyframesSerializer())
             .create();
-    private static final Map<Integer, ObjectAnimationRunner> RUNNERS = new WeakHashMap<>();
+    private final Map<SakuraBloomEntity, ObjectAnimationRunner> runners = new WeakHashMap<>();
 
     private Rig rig;
 
@@ -85,7 +85,7 @@ public final class SakuraBloomRenderer extends EntityRenderer<SakuraBloomEntity>
         }
         long progressNs = Math.min(
                 (long) ((entity.tickCount + partialTick) * 50_000_000L), ANIMATION_LENGTH_NS);
-        ObjectAnimationRunner runner = RUNNERS.computeIfAbsent(entity.getId(), id -> {
+        ObjectAnimationRunner runner = runners.computeIfAbsent(entity, ignored -> {
             ObjectAnimationRunner created = new ObjectAnimationRunner(model.clip);
             created.run();
             return created;
