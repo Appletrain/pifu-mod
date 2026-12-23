@@ -48,6 +48,8 @@ public class Hats implements ModInitializer {
       ServerLifecycleEvents.SERVER_STARTING.register(this::onServerStarting);
       // 自定义摆放的网络类型与服务端接收器（独立服务端及单人/局域网集成服务端均启用）
       com.pifu.placement.net.PlacementNet.registerPayloads();
+      com.pifu.knife.net.RevolverShotNet.registerPayload();
+      com.pifu.knife.RevolverShotEvents.register();
       // 服务端配置（config/pifu-server.json，2026-11-20）：先加载一次，文件不存在就写默认值，
       // 这样服主开服后能直接看到要改哪个键。
       com.pifu.compat.ServerConfig.load();

@@ -436,5 +436,10 @@
   "screen.sre.skins.revolver.pifu_jessica_deagle.name": "Jessica Desert Eagle",
   "screen.sre.skins.revolver.pifu_jessica_deagle.desc": "Jessica's silver-grey Desert Eagle. (by An Yan)",
   "pifu.placement.open": "Placement",
-  "pifu.placement.open.tooltip": "Place and adjust up to %s hats or back accessories. F7 also opens this menu."
+  "pifu.placement.open.tooltip": "Place and adjust up to %s hats or back accessories. F7 also opens this menu.",
+  "screen.sre.skins.revolver.pifu_rsh12.name": "RSh-12 Requiem Revolver",
+  "screen.sre.skins.revolver.pifu_rsh12.desc": "Heavy-caliber revolver skin with draw, instant shoot, cooldown reload, and inspect animations.",
+  "pifu.gun_sound.on": "Gun Sound: ON",
+  "pifu.gun_sound.off": "Gun Sound: OFF",
+  "pifu.gun_sound.tooltip": "Toggle custom gun skin shoot, reload, draw, and inspect sound effects"
 }

@@ -35,6 +35,7 @@ public final class ClientSetup implements ClientModInitializer {
         com.pifu.client.PlacementClient.register();
         // 自定义摆放的客户端接收端（v2 二进制增量同步）
         com.pifu.client.PlacementNetClient.register();
+        com.pifu.knife.client.RevolverShotNetClient.register();
         // 断线释放客户端玩家级缓存，杜绝长跑内存泄漏与切服状态串号
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             com.pifu.client.compat.HostHatClientStack.clearCache();

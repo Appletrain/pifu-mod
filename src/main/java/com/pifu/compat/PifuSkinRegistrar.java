@@ -187,7 +187,7 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
      * + {@code pifu_yzm}（YZM-64 骨骼枪皮，服主 2026-11-14 指定红皮）。
      */
     public static final List<String> RED_WEAPON_PREFIXES =
-            List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm", "pifu_sakura_");
+            List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm", "pifu_sakura_", "pifu_rsh12");
     /** MCS 刀皮的品质档（红皮），以及它的名称渲染色（偏红，和默认蓝区分开）。 */
     public static final SkinQuality MCS_WEAPON_QUALITY = SkinQuality.RED;
     public static final int MCS_WEAPON_ACCENT_COLOR = 0xFFFF6A6A;
@@ -480,6 +480,10 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
                     totals.created++;
                 } else {
                     totals.skipped++;
+                }
+                if ("revolver".equals(ref.type())
+                        && ("pifu_rsh12".equals(ref.id()) || ref.id().startsWith("pifu_yzm"))) {
+                    com.habitrain.lottery.api.skin.SkinSounds.register(ref.type(), ref.id());
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {
                 totals.failed++;

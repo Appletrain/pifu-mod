@@ -539,7 +539,7 @@ try {
     # joins the same exemption instead of being judged as a vanilla knife model.
     # 2026-11-14: pifu_yzm* (YZM-64 bone-driven revolver skin) is the same class of asset -- a
     # TaCZ rig rendered by com.pifu.knife, so its in-hand pose comes from our renderer too.
-    $boneDrivenPrefixes = @('pifu_mcs_', 'pifu_df_', 'pifu_yzm')
+    $boneDrivenPrefixes = @('pifu_mcs_', 'pifu_df_', 'pifu_yzm', 'pifu_rsh12')
     function Test-BoneDrivenSkin {
         param($Id)
         # accepts either a bare skin id ("pifu_df_mercy") or a full entry path
