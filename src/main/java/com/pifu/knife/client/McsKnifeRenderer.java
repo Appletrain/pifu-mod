@@ -58,6 +58,7 @@ public final class McsKnifeRenderer {
     /** 断线或切换世界时清空每个持有者的动画状态，避免新实体 tickCount 归零后时间戳倒退。 */
     public static void clearTracks() {
         TRACKS.clear();
+        RevolverThirdPersonPose.clear();
         animator = null;
     }
 
@@ -110,15 +111,40 @@ public final class McsKnifeRenderer {
             // righthand 骨转 [90.41,-370.25,-87.97] 度，等于把刀横过来并整体甩到 -x 侧 0.46 格；
             // 每把刀的 static_idle 旋转都不同，于是「每把偏得还不一样」。绑定姿势下 25 把刀的
             // 握持中心都落在手锚点上（|中心| < 0.16 格），与包里 transforms 的预期一致。
-            model.cleanAnimationTransform();
-            // 2026-11-10 服主：模型前面那几条浮空面片（特效骨 / 自带的第一人称手臂）要藏掉。
-            // 作者是靠动画把它们 scale 成 0 的，我们第三人称不播动画，所以按骨名隐藏。
-            model.hideBonesForThirdPerson();
+            boolean thirdPersonHand = context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                    || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+            RevolverThirdPersonPose.WorldAnim tpAnim = (thirdPersonHand && animator != null && "revolver".equals(entry.type()))
+                    ? RevolverThirdPersonPose.worldAnim(animator, entry)
+                    : null;
+            if (tpAnim != null && tpAnim.clip() != null && !tpAnim.isDraw()) {
+                model.applyClip(tpAnim.clip(), tpAnim.seconds());
+                model.resetRootAndHandTransforms();
+                model.hideBonesForThirdPerson(tpAnim.isReload());
+            } else {
+                model.cleanAnimationTransform();
+                model.hideBonesForThirdPerson();
+            }
             // 皮肤自带的位移（display 卡的 display_offset）：节点链以前忽略它，导致
             // "作者摆好的位置"只能靠玩家本机 config 补。2026-11-11 起节点链也吃这个值，
             // 这样皮肤本身带着位置，发给别人也一致。
             if (nodePose && entry.displayOffset() != null) {
                 poseStack.translate(entry.displayOffset().x, entry.displayOffset().y, entry.displayOffset().z);
+            }
+            // 第三人称开火瞬间叠加克制的额外枪口上抬倾角（绕握把支点原地转动，-X = 枪口朝上）
+            if (tpAnim != null && tpAnim.isRecoil() && tpAnim.recoilKick() != 0.0f) {
+                poseStack.translate(0.0f, 1.025f, 0.256f);
+                poseStack.mulPose(Axis.XP.rotationDegrees(-tpAnim.recoilKick() * 7.0f));
+                poseStack.translate(0.0f, -1.025f, -0.256f);
+            }
+            // 第三人称切枪转一圈（绕扳机护圈/握把支点原地后转完整 360°，绝不甩离手掌）
+            if (tpAnim != null && tpAnim.isDraw() && tpAnim.drawSpinDeg() != 0.0f) {
+                poseStack.translate(0.0f, 1.025f, 0.256f);
+                poseStack.mulPose(Axis.XP.rotationDegrees(tpAnim.drawSpinDeg()));
+                poseStack.translate(0.0f, -1.025f, -0.256f);
+            }
+            // 第三人称 / 多人视角下同步播放换弹/切枪机械音效（受原生枪声开关控制）
+            if (tpAnim != null && (tpAnim.isReload() || tpAnim.isDraw()) && tpAnim.clip() != null) {
+                RevolverThirdPersonPose.playThirdPersonSounds(animator, entry, tpAnim.clip(), tpAnim.seconds());
             }
             // 按皮肤微调（config/pifu.json → knifeTweak.perSkin.<id>）：直接传分量，零临时数组分配。
             float[] perSkin = com.pifu.Config.knifeTweakPerSkin.get(entry.id());
@@ -316,6 +342,13 @@ public final class McsKnifeRenderer {
         private boolean lastUseDown;
         private ObjectAnimation recoilClip;
         private double recoilStart = Double.NEGATIVE_INFINITY;
+        private ObjectAnimation reloadClip;
+        private double reloadStart = Double.NEGATIVE_INFINITY;
+        private boolean reloadedThisCooldown;
+        /** 切换到其他物品栏时置 true，切回时立即触发 draw 并中止未播完的换弹。 */
+        private boolean switchedAway;
+        private int lastSelectedSlot = -1;
+        private boolean skipNextBlend;
         /** 上一帧真正采样的各层 clip 与时间，用于切换时重建"起点姿态"。 */
         private ObjectAnimation lastClip;
         private float lastSeconds;
@@ -344,6 +377,31 @@ public final class McsKnifeRenderer {
          * 也就是"每次把刀拿出来时随机"，这里跟着"换刀/切回来"在同一步里抽。
          */
         private boolean angelForm;
+    }
+
+    /**
+     * 玩家主手切换到非骨骼武器（含空手或其他物品栏）时调用：
+     * 立即中止正在播放的换弹/后坐动画，并标记已切换离开；
+     * 切回时若仍处于同一轮冷却中，不会继续或重播换弹动画。
+     */
+    public static void notifySwitchedAway(LivingEntity holder) {
+        if (holder == null) {
+            return;
+        }
+        RevolverThirdPersonPose.notifySwitchedAway(holder);
+        ChargeTrack track = TRACKS.get(holder.getId());
+        if (track == null) {
+            return;
+        }
+        track.switchedAway = true;
+        track.reloadClip = null;
+        track.reloadStart = Double.NEGATIVE_INFINITY;
+        track.recoilClip = null;
+        track.recoilStart = Double.NEGATIVE_INFINITY;
+        track.soundClip = null;
+        track.blendFrom = null;
+        track.lastClip = null;
+        track.lastUseDown = false;
     }
 
     private static ChargeTrack track(LivingEntity holder) {
@@ -382,8 +440,12 @@ public final class McsKnifeRenderer {
             track.lastClip = null;
             track.blendFrom = null;
         }
-        if (track.lastClip != mainClip) {
-            // 换主轨动作：先用"上一帧的合成结果"当过渡起点（基础层 + 移动层 + 旧主轨）。
+        if (track.skipNextBlend) {
+            track.skipNextBlend = false;
+            track.blendFrom = null;
+            track.lastClip = mainClip;
+        } else if (track.lastClip != mainClip || (mainClip == null && track.lastMove != move)) {
+            // 换主轨动作或移动状态切换：用"上一帧的合成结果"当过渡起点（基础层 + 移动层 + 旧主轨）。
             model.applyLayers(base, 0.0f, track.lastMove, track.lastMoveTime, track.lastClip, track.lastMainTime);
             track.blendFrom = model.capturePose();
             track.blendStartNanos = System.nanoTime();
@@ -401,7 +463,7 @@ public final class McsKnifeRenderer {
                 model.blendFrom(track.blendFrom, alpha);
             }
         }
-        playClipSounds(holder, track, mainClip, main == null ? 0.0f : main.seconds());
+        playClipSounds(holder, track, entry, mainClip, main == null ? 0.0f : main.seconds());
     }
 
     /** 音效播放距离（格）。和 TaCZ 的 {@code DEFAULT_GUN_OTHER_SOUND_DISTANCE} 同一个量级。 */
@@ -413,13 +475,14 @@ public final class McsKnifeRenderer {
      * <p>TaCZ 用 {@code ObjectAnimationRunner} 驱动音效；我们是按帧直接采样 clip，所以自己记住
      * 上一次播到的时间点，只播 {@code (上次, 现在]} 这一段。clip 一变就归零重来。</p>
      */
-    private static void playClipSounds(LivingEntity holder, ChargeTrack track, ObjectAnimation clip, float seconds) {
+    private static void playClipSounds(LivingEntity holder, ChargeTrack track, McsKnifeAssets.Entry entry,
+                                       ObjectAnimation clip, float seconds) {
         if (holder == null || clip == null || clip.getSoundChannel() == null) {
             return;
         }
         if (track.soundClip != clip) {
             track.soundClip = clip;
-            track.soundTime = 0.0f;
+            track.soundTime = -0.001f;
         }
         float now = McsKnifeModel.clipTime(clip, seconds);
         float from = track.soundTime;
@@ -427,32 +490,71 @@ public final class McsKnifeRenderer {
             track.soundTime = now;
             return;
         }
-        if (soundAllowed(clip.name)) {
+        if (soundAllowed(entry, clip.name)) {
             clip.getSoundChannel().playSound(from, now, holder, SOUND_DISTANCE, 1.0f, 1.0f);
         }
         track.soundTime = now;
     }
 
     /**
-     * 音效分类（对应 {@code config/pifu.json → knifeSounds.*}）。
+     * 音效分类（对应 {@code config/pifu.json → knifeSounds.*} 及主 mod 原生 {@code SkinSounds} 开关）。
      *
-     * <p>只放行"出鞘 / 收刀"、"检视"、"挥砍"三类；其余（例如 {@code static_idle}）里就算写了
-     * 音效也不播，避免待机时莫名其妙响一声。</p>
+     * <p>枪械皮肤（{@code revolver}）优先读取主 mod 皮肤背包原生「枪声：开/关」按钮
+     * （{@link com.habitrain.lottery.api.skin.client.SkinSoundPreferences}），与沙漠之鹰 / USP-S 保持完全一致；
+     * 刀/球棒皮肤保持原有分类开关。</p>
      */
-    private static boolean soundAllowed(String clipName) {
+    private static boolean soundAllowed(McsKnifeAssets.Entry entry, String clipName) {
         if (clipName == null) {
             return false;
         }
-        if (clipName.startsWith("melee") || clipName.startsWith("attack")) {
+        boolean isAction = clipName.startsWith("melee") || clipName.startsWith("attack")
+                || clipName.startsWith("shoot") || clipName.startsWith("reload")
+                || clipName.startsWith("inspect") || clipName.startsWith("draw") || clipName.startsWith("put_away");
+        if (!isAction) {
+            return false;
+        }
+        if (entry != null && "revolver".equals(entry.type())) {
+            // SoundManager 拦截已接管 pifu_rsh12 的开火枪声（第一人称/第三人称/多人统一替换原版枪声），
+            // 此处不再重复播放 melee_3 的开火音效，避免双声叠加。
+            if (RevolverGunshotSound.isHookInstalled()
+                    && "pifu_rsh12".equals(entry.id())
+                    && (clipName.startsWith("melee") || clipName.startsWith("shoot"))) {
+                return false;
+            }
+            return revolverSoundEnabled(entry.id());
+        }
+        if (clipName.startsWith("melee") || clipName.startsWith("attack") || clipName.startsWith("shoot")) {
             return com.pifu.Config.knifeSoundSwing;
         }
         if (clipName.startsWith("inspect")) {
             return com.pifu.Config.knifeSoundInspect;
         }
-        if (clipName.startsWith("draw") || clipName.startsWith("put_away")) {
+        if (clipName.startsWith("draw") || clipName.startsWith("put_away") || clipName.startsWith("reload")) {
             return com.pifu.Config.knifeSoundDraw;
         }
         return false;
+    }
+
+    private static boolean revolverSoundEnabled(String skinId) {
+        try {
+            if (skinId != null && com.habitrain.lottery.api.skin.SkinSounds.supports("revolver", skinId)) {
+                return com.habitrain.lottery.api.skin.client.SkinSoundPreferences.isEnabled("revolver", skinId);
+            }
+        } catch (Throwable ignored) {
+        }
+        return com.pifu.Config.gunSounds;
+    }
+
+    public static boolean isRevolverSoundEnabled(ItemStack stack, String skinId) {
+        try {
+            if (skinId != null && com.habitrain.lottery.api.skin.SkinSounds.supports("revolver", skinId)) {
+                return stack != null && !stack.isEmpty()
+                        ? com.habitrain.lottery.api.skin.SkinSounds.isEnabled(stack)
+                        : com.habitrain.lottery.api.skin.client.SkinSoundPreferences.isEnabled("revolver", skinId);
+            }
+        } catch (Throwable ignored) {
+        }
+        return com.pifu.Config.gunSounds;
     }
 
     /**
@@ -480,9 +582,15 @@ public final class McsKnifeRenderer {
         boolean clockReset = (track.drawStart > Double.NEGATIVE_INFINITY && now < track.drawStart)
                 || (track.swinging && now < track.swingStart)
                 || (track.releaseStart > Double.NEGATIVE_INFINITY && now < track.releaseStart)
-                || (track.recoilStart > Double.NEGATIVE_INFINITY && now < track.recoilStart);
+                || (track.recoilStart > Double.NEGATIVE_INFINITY && now < track.recoilStart)
+                || (track.reloadStart > Double.NEGATIVE_INFINITY && now < track.reloadStart);
+        int selectedSlot = holder instanceof net.minecraft.world.entity.player.Player p ? p.getInventory().selected : -1;
+        boolean slotChanged = selectedSlot >= 0 && track.lastSelectedSlot >= 0 && selectedSlot != track.lastSelectedSlot;
+        boolean switched = !entry.id().equals(track.lastSkin) || reappeared || clockReset || track.switchedAway || slotChanged;
         track.lastRenderNanos = nowNanos;
-        if (!entry.id().equals(track.lastSkin) || reappeared || clockReset) {
+        track.switchedAway = false;
+        track.lastSelectedSlot = selectedSlot;
+        if (switched) {
             track.lastSkin = entry.id();
             track.drawStart = now;
             // 双形态皮肤：作者状态机在 initialize 里 math.random(0,1) 抽一次形态，这里同样"拿出来时抽"。
@@ -495,18 +603,42 @@ public final class McsKnifeRenderer {
             track.swinging = false;
             track.recoilClip = null;
             track.recoilStart = Double.NEGATIVE_INFINITY;
+            track.reloadClip = null;
+            track.reloadStart = Double.NEGATIVE_INFINITY;
+            // 枪械皮肤切到别的物品栏再切回来时，若仍处于本轮冷却期，不再继续或重播换弹动画；
+            // 只有等本次冷却彻底结束后，下一次开火进入冷却才会重新播放一次换弹。
+            boolean revolverOnCooldown = "revolver".equals(entry.type())
+                    && holder instanceof net.minecraft.world.entity.player.Player p
+                    && !holder.getMainHandItem().isEmpty()
+                    && p.getCooldowns().isOnCooldown(holder.getMainHandItem().getItem());
+            track.reloadedThisCooldown = revolverOnCooldown;
+            track.soundClip = null;
             track.lastUseDown = false;
+            track.skipNextBlend = true;
         }
-        // 枪械皮肤：右键按下沿 = 开火，立刻播 melee_3（后坐）。wathe 的左轮没有"按住蓄力"，
-        // 所以不能等 release；这里直接跟右键键的边沿，和刀的那套 charging/release 互不干扰。
+        // 枪械皮肤：右键按下沿（且不在冷却期）= 开火，立刻播 melee_3（无前摇射击后坐）；
+        // 进入冷却后自动衔接播放 reload（换弹动画）。
         if ("revolver".equals(entry.type())) {
+            ItemStack held = holder.getMainHandItem();
+            boolean onCooldown = holder instanceof net.minecraft.world.entity.player.Player player
+                    && !held.isEmpty()
+                    && player.getCooldowns().isOnCooldown(held.getItem());
             boolean useDown = net.minecraft.client.Minecraft.getInstance().options.keyUse.isDown();
-            if (useDown && !track.lastUseDown) {
+            if (useDown && !track.lastUseDown && !onCooldown) {
                 track.recoilClip = entry.clipHeavy(track.angelForm);
                 track.recoilStart = now;
+                track.reloadClip = null;
+                track.reloadStart = Double.NEGATIVE_INFINITY;
+                track.soundClip = null;
+                RevolverThirdPersonPose.recordShot(holder);
                 markBusy(track, nowNanos);
             }
             track.lastUseDown = useDown;
+            if (!onCooldown) {
+                track.reloadedThisCooldown = false;
+                track.reloadClip = null;
+                track.reloadStart = Double.NEGATIVE_INFINITY;
+            }
             if (track.recoilClip != null) {
                 double elapsed = now - track.recoilStart;
                 if (elapsed >= 0.0 && elapsed < track.recoilClip.getMaxEndTimeS()) {
@@ -514,7 +646,30 @@ public final class McsKnifeRenderer {
                     return new Clipboard(track.recoilClip, (float) elapsed);
                 }
                 track.recoilClip = null;
-                track.quickInspect = true;
+                // 枪械皮肤不走 0.5s 快速检视，严格等人物站着不动满 10s 才触发检视。
+                if (!onCooldown) {
+                    markBusy(track, nowNanos);
+                }
+            }
+            if (onCooldown) {
+                if (track.reloadClip == null && !track.reloadedThisCooldown) {
+                    ObjectAnimation reload = entry.clipReload(track.angelForm);
+                    if (reload != null) {
+                        track.reloadClip = reload;
+                        track.reloadStart = now;
+                        track.reloadedThisCooldown = true;
+                        track.soundClip = null;
+                    }
+                }
+                if (track.reloadClip != null) {
+                    double elapsed = now - track.reloadStart;
+                    if (elapsed >= 0.0 && elapsed < track.reloadClip.getMaxEndTimeS()) {
+                        markBusy(track, nowNanos);
+                        return new Clipboard(track.reloadClip, (float) elapsed);
+                    }
+                    track.reloadClip = null;
+                }
+                markBusy(track, nowNanos);
             }
         }
         // 用"手里正被使用的物品是不是 MCS2 刀皮"判断，而不是 ItemStack 同一个实例：
@@ -585,6 +740,18 @@ public final class McsKnifeRenderer {
         if (using || releasing || attack > 0.0f || track.swinging) {
             markBusy(track, nowNanos);
             return null;
+        }
+        // 枪械皮肤：必须人物站着不动满 10s 才触发检视；走路/奔跑/跳跃立即重置计时并打断检视。
+        if ("revolver".equals(entry.type())) {
+            double dx = holder.getX() - holder.xo;
+            double dy = holder.getY() - holder.yo;
+            double dz = holder.getZ() - holder.zo;
+            boolean moved = dx * dx + dz * dz > 1.0E-4 || Math.abs(dy) > 1.0E-3 || !holder.onGround();
+            if (moved) {
+                markBusy(track, nowNanos);
+                return null;
+            }
+            track.quickInspect = false;
         }
         if (track.inspectStart == 0L) {
             // 刚打完一刀 → 只等 0.5s 就检视；否则走原来的 10s 空闲检视。
@@ -677,18 +844,19 @@ public final class McsKnifeRenderer {
             track.moveStartNanos = now;
         }
         if (movement.isEmpty()) {
-            return null;
+            return "revolver".equals(entry.type()) ? entry.clipForm("idle", track.angelForm) : null;
         }
         ObjectAnimation clip = entry.clipForm(movement, track.angelForm);
         return clip != null ? clip : entry.clipForm("idle", track.angelForm);
     }
 
     /**
-     * 包自带状态机里"主轨动作期间禁止进入 run"的那一类皮肤（目前只有 DF 包）。
-     * 判据用皮肤 id 前缀，与 {@code McsKnifeAssets.ENTRY_PREFIXES} 里的写法保持一致。
+     * 包自带状态机里"主轨动作期间禁止进入 run"的那一类皮肤（DF 包与枪械皮肤）。
+     * 判据用皮肤 id 前缀/类型，与 {@code McsKnifeAssets.ENTRY_PREFIXES} 里的写法保持一致。
      */
     private static boolean hasPackMovementGate(McsKnifeAssets.Entry entry) {
-        return entry != null && entry.id() != null && entry.id().startsWith("pifu_df_");
+        return entry != null && ((entry.id() != null && entry.id().startsWith("pifu_df_"))
+                || "revolver".equals(entry.type()));
     }
 
     private static float duration(McsKnifeAssets.Entry entry, String name) {

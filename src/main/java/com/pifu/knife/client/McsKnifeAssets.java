@@ -54,7 +54,7 @@ import org.joml.Vector3f;
 public final class McsKnifeAssets {
     public static final List<String> ENTRY_PREFIXES =
             List.of("knife/pifu_mcs_", "knife/pifu_df_", "bat/pifu_hs_", "bat/pifu_df_",
-                    "revolver/pifu_yzm", "revolver/pifu_mcs_");
+                    "revolver/pifu_yzm", "revolver/pifu_rsh12", "revolver/pifu_mcs_");
 
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(CubesItem.class, new CubesItem.Deserializer())
@@ -586,6 +586,15 @@ public final class McsKnifeAssets {
                 return null;
             }
             return this.clipForm("melee_3", angel);
+        }
+
+        public ObjectAnimation clipReload(boolean angel) {
+            ObjectAnimation clip = this.clipForm("reload", angel);
+            if (clip != null) {
+                return clip;
+            }
+            clip = this.clipForm("reload_empty", angel);
+            return clip != null ? clip : this.clipForm("reload_tactical", angel);
         }
 
         public Vector3f scaleOf(ItemDisplayContext context) {

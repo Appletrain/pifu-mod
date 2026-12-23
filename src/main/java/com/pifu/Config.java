@@ -136,6 +136,9 @@ public class Config {
     */
    public static boolean knifeSoundSwing = true;
 
+   /** 枪械皮肤自定义音效总开关（可在皮肤背包衣柜内直接切换）。默认 true。 */
+   public static boolean gunSounds = true;
+
 
 
    /** Hold a bone-driven (tacz) knife -> force the camera into true vanilla first person. */
@@ -301,6 +304,7 @@ public class Config {
                knifeSoundDraw = sounds.has("draw") ? sounds.get("draw").getAsBoolean() : knifeSoundDraw;
                knifeSoundInspect = sounds.has("inspect") ? sounds.get("inspect").getAsBoolean() : knifeSoundInspect;
                knifeSoundSwing = sounds.has("swing") ? sounds.get("swing").getAsBoolean() : knifeSoundSwing;
+               gunSounds = sounds.has("gunSounds") ? sounds.get("gunSounds").getAsBoolean() : gunSounds;
             }
 
             autoCratePool = root.has("autoCratePool") ? root.get("autoCratePool").getAsBoolean() : true;
@@ -367,6 +371,7 @@ public class Config {
       sounds.addProperty("draw", knifeSoundDraw);
       sounds.addProperty("inspect", knifeSoundInspect);
       sounds.addProperty("swing", knifeSoundSwing);
+      sounds.addProperty("gunSounds", gunSounds);
       root.add("knifeSounds", sounds);
       root.addProperty("autoCratePool", autoCratePool);
       root.addProperty("redRosterEnabled", redRosterEnabled);

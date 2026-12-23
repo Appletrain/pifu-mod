@@ -43,6 +43,8 @@ public class McsKnifeModel extends BedrockAnimatedModel {
     private final HandRenderer leftHandRenderer;
     private final BedrockPart[] thirdPersonHiddenParts;
     private final boolean[] thirdPersonSavedVisible;
+    private final BedrockPart[] thirdPersonRootResetParts;
+    private final BedrockPart speedloaderPart;
     private boolean thirdPersonHiddenActive;
     private final Quaternionf blendScratch = new Quaternionf();
 
@@ -90,6 +92,16 @@ public class McsKnifeModel extends BedrockAnimatedModel {
         }
         this.thirdPersonHiddenParts = hidden.toArray(new BedrockPart[0]);
         this.thirdPersonSavedVisible = new boolean[this.thirdPersonHiddenParts.length];
+
+        List<BedrockPart> rootReset = new java.util.ArrayList<>(THIRD_PERSON_ROOT_RESET_NODES.size());
+        for (String name : THIRD_PERSON_ROOT_RESET_NODES) {
+            BedrockPart part = this.getNode(name);
+            if (part != null) {
+                rootReset.add(part);
+            }
+        }
+        this.thirdPersonRootResetParts = rootReset.toArray(new BedrockPart[0]);
+        this.speedloaderPart = this.getNode("loader_and_round");
     }
 
     /** 构造期预计算的 {@code idle_view} 路径逆矩阵（常量，零每帧矩阵与四元数分配）。 */
@@ -155,9 +167,30 @@ public class McsKnifeModel extends BedrockAnimatedModel {
      * 看起来就像"一个刀鞘"（2026-11-10 踩过）。真正该藏的只有下面这些。</p>
      */
     public static final List<String> THIRD_PERSON_HIDDEN_NODES = List.of(
-            "hdg_illuminated", "sw_lite_illuminated", "sparks", "right", "left", "camera");
+            "hdg_illuminated", "sw_lite_illuminated", "sparks", "right", "left", "camera", "loader_and_round");
+
+    /** 第三人称播机械动画时必须锁回原点的根骨/手臂/镜头骨，防止枪身飘离手掌。 */
+    private static final List<String> THIRD_PERSON_ROOT_RESET_NODES = List.of(
+            "root", "righthand_and_gun", "CR", "righthand", "lefthand",
+            "righthand_pos", "lefthand_pos", "camera", "constraint");
+
+    public void resetRootAndHandTransforms() {
+        for (BedrockPart part : this.thirdPersonRootResetParts) {
+            part.offsetX = 0.0f;
+            part.offsetY = 0.0f;
+            part.offsetZ = 0.0f;
+            part.additionalQuaternion.identity();
+            part.xScale = 1.0f;
+            part.yScale = 1.0f;
+            part.zScale = 1.0f;
+        }
+    }
 
     public void hideBonesForThirdPerson() {
+        hideBonesForThirdPerson(false);
+    }
+
+    public void hideBonesForThirdPerson(boolean keepSpeedloader) {
         if (this.thirdPersonHiddenActive || this.thirdPersonHiddenParts.length == 0) {
             return;
         }
@@ -165,6 +198,9 @@ public class McsKnifeModel extends BedrockAnimatedModel {
         for (int i = 0; i < this.thirdPersonHiddenParts.length; i++) {
             BedrockPart part = this.thirdPersonHiddenParts[i];
             this.thirdPersonSavedVisible[i] = part.visible;
+            if (keepSpeedloader && part == this.speedloaderPart) {
+                continue;
+            }
             part.visible = false;
         }
     }

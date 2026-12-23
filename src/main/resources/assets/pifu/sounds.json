@@ -1,0 +1,146 @@
+{
+  "rsh12/rsh12_shoot": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_shoot",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_draw": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_draw",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_raise": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_raise",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_cylinder_turn": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_cylinder_turn",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_eject": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_eject",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_shell": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_shell",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_bulletin": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_bulletin",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_cylinder_spin": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_cylinder_spin",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_cylinder_close": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_cylinder_close",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_reload_reset": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_reload_reset",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_start": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_start",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rotate_1": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rotate_1",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rotate_2": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rotate_2",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rotate_3": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rotate_3",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rotate_4": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rotate_4",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rotate_end": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rotate_end",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_rift": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_rift",
+        "stream": false
+      }
+    ]
+  },
+  "rsh12/rsh12_inspect_reset": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_inspect_reset",
+        "stream": false
+      }
+    ]
+  }
+}

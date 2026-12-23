@@ -80,7 +80,12 @@ final class PifuRenderBindings {
         CustomSkinRenderPipeline.HAND.register((player, partial, pitch, hand, swing, stack, equip, poses, buffers, light) -> {
             try {
                 var main = player.getMainHandItem();
-                if (McsKnifeAssets.skinIdOf(main) == null) return false;
+                if (McsKnifeAssets.skinIdOf(main) == null) {
+                    if (hand == InteractionHand.MAIN_HAND) {
+                        McsKnifeRenderer.notifySwitchedAway(player);
+                    }
+                    return false;
+                }
                 return hand == InteractionHand.MAIN_HAND
                         ? McsKnifeRenderer.renderFirstPerson(main, poses, buffers, light, partial)
                         : stack.isEmpty() && McsKnifeAssets.entryOf(main) != null;
@@ -95,6 +100,8 @@ final class PifuRenderBindings {
             if (hideBodyArms(entity)) {
                 model.leftArm.visible = model.rightArm.visible = false;
                 model.leftSleeve.visible = model.rightSleeve.visible = false;
+            } else {
+                com.pifu.knife.client.RevolverThirdPersonPose.apply(model, entity);
             }
         });
         PlayerPoseRenderRegistry.HELD_ITEM.register((model, entity, stack, context, arm, pose, buffers, light) ->
