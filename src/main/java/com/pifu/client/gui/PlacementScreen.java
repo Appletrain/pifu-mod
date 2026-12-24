@@ -1,5 +1,8 @@
 package com.pifu.client.gui;
 
+import com.habitrain.lottery.api.skin.client.asset.AssetScopeKind;
+import com.habitrain.lottery.api.skin.client.asset.ScopeToken;
+import com.habitrain.lottery.api.skin.client.asset.SkinAssetApi;
 import com.pifu.placement.PlacementRules;
 import com.pifu.placement.PlacementSlot;
 import com.pifu.placement.PlacementStore;
@@ -12,6 +15,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -72,6 +76,8 @@ public class PlacementScreen extends Screen {
 
     private final int[] slotX = new int[3], slotY = new int[3], slotW = new int[3];
     private final int[] rowX = new int[LIST_ROWS], rowY = new int[LIST_ROWS], rowW = new int[LIST_ROWS];
+    private ScopeToken uiIconScope;
+    private ScopeToken ui3dScope;
 
     public PlacementScreen(Screen parent) {
         super(Component.literal("自定义摆放"));
@@ -211,6 +217,31 @@ public class PlacementScreen extends Screen {
         }).withTooltip(Component.literal("打开后，正常装备的帽子/背饰不再显示，只显示下面栏位里的摆件；保存后其他玩家也看到同样的效果")));
         this.addRenderableWidget(new com.pifu.client.gui.PifuStyleButton(bx + 314, bottom, 54, 20,
                 Component.literal("关闭"), b -> this.onClose()));
+        this.updateAssetScopes();
+    }
+
+    private void updateAssetScopes() {
+        List<String> iconEntries = new ArrayList<>(LIST_ROWS);
+        for (int r = 0; r < LIST_ROWS; r++) {
+            String entry = this.entryAt(this.page * LIST_ROWS + r);
+            if (entry != null) {
+                iconEntries.add(entry);
+            }
+        }
+        ScopeToken nextIcons = SkinAssetApi.acquireScope(AssetScopeKind.UI_ICON, iconEntries);
+        SkinAssetApi.releaseScope(this.uiIconScope);
+        this.uiIconScope = nextIcons;
+
+        List<String> active3d = new ArrayList<>(PlacementStore.SLOT_COUNT);
+        for (int i = 0; i < PlacementStore.SLOT_COUNT; i++) {
+            PlacementSlot slot = PlacementStore.get(i);
+            if (!slot.isEmpty() && slot.entry() != null && !slot.entry().isBlank()) {
+                active3d.add(slot.entry());
+            }
+        }
+        ScopeToken next3d = SkinAssetApi.acquireScope(AssetScopeKind.UI_3D, active3d);
+        SkinAssetApi.releaseScope(this.ui3dScope);
+        this.ui3dScope = next3d;
     }
 
     private String hideEquippedLabel() {
@@ -463,11 +494,8 @@ public class PlacementScreen extends Screen {
             int tx = sx + 6;
             graphics.drawString(this.font, tag, tx, sy + 6, selected ? ACCENT_TEXT : TEXT_DIM, false);
             tx += this.font.width(tag) + 6;
-            if (!slot.isEmpty()) {
-                ItemStack stack = SkinStacks.preview(slot.entry());
-                if (stack != null && !stack.isEmpty()) {
-                    tx += 20;
-                }
+            if (!slot.isEmpty() && this.hasEntryVisual(slot.entry())) {
+                tx += 20;
             }
             String label = slot.isEmpty() ? "空" : displayName(slot);
             graphics.drawString(this.font, label, tx, sy + 6, selected ? TITLE_COLOR : TEXT_COLOR, false);
@@ -484,8 +512,7 @@ public class PlacementScreen extends Screen {
             int rx = this.rowX[r];
             int ry = this.rowY[r];
             boolean hover = inside(mouseX, mouseY, rx, ry, this.rowW[r], ROW_H);
-            ItemStack stack = SkinStacks.preview(entry);
-            int tx = (stack != null && !stack.isEmpty()) ? rx + 22 : rx + 4;
+            int tx = this.hasEntryVisual(entry) ? rx + 22 : rx + 4;
             graphics.drawString(this.font, displayNameOf(entry), tx, ry + 5, hover ? TITLE_COLOR : TEXT_COLOR, false);
         }
 
@@ -562,6 +589,29 @@ public class PlacementScreen extends Screen {
         return Math.max(1, (this.entries.size() + LIST_ROWS - 1) / LIST_ROWS);
     }
 
+    private boolean hasEntryVisual(String entry) {
+        if (entry == null || entry.isBlank()) {
+            return false;
+        }
+        if (SkinAssetApi.resolveFlatIcon(entry) != null) {
+            return true;
+        }
+        ItemStack stack = SkinStacks.preview(entry);
+        return stack != null && !stack.isEmpty();
+    }
+
+    private void drawEntryIcon(GuiGraphics graphics, String entry, int x, int y) {
+        ResourceLocation flatIcon = SkinAssetApi.resolveFlatIcon(entry);
+        if (flatIcon != null) {
+            graphics.blit(flatIcon, x, y, 16, 16, 0.0F, 0.0F, 64, 64, 64, 64);
+            return;
+        }
+        ItemStack stack = SkinStacks.preview(entry);
+        if (stack != null && !stack.isEmpty()) {
+            graphics.renderItem(stack, x, y);
+        }
+    }
+
     private void renderSlots(GuiGraphics graphics, int mouseX, int mouseY) {
         for (int i = 0; i < PlacementStore.SLOT_COUNT; i++) {
             int sx = this.slotX[i];
@@ -575,10 +625,7 @@ public class PlacementScreen extends Screen {
             }
             PlacementSlot slot = PlacementStore.get(i);
             if (!slot.isEmpty()) {
-                ItemStack stack = SkinStacks.preview(slot.entry());
-                if (stack != null && !stack.isEmpty()) {
-                    graphics.renderItem(stack, sx + 6 + this.font.width("槽位" + (i + 1)) + 4, sy + 2);
-                }
+                this.drawEntryIcon(graphics, slot.entry(), sx + 6 + this.font.width("槽位" + (i + 1)) + 4, sy + 2);
             }
         }
     }
@@ -595,10 +642,7 @@ public class PlacementScreen extends Screen {
             if (hover) {
                 graphics.fill(rx, ry, rx + this.rowW[r], ry + ROW_H, -14013803);
             }
-            ItemStack stack = SkinStacks.preview(entry);
-            if (stack != null && !stack.isEmpty()) {
-                graphics.renderItem(stack, rx + 2, ry + 1);
-            }
+            this.drawEntryIcon(graphics, entry, rx + 2, ry + 1);
         }
     }
 
@@ -633,6 +677,15 @@ public class PlacementScreen extends Screen {
             return Integer.toString(Math.round(value));
         }
         return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    @Override
+    public void removed() {
+        SkinAssetApi.releaseScope(this.uiIconScope);
+        this.uiIconScope = null;
+        SkinAssetApi.releaseScope(this.ui3dScope);
+        this.ui3dScope = null;
+        super.removed();
     }
 
     @Override

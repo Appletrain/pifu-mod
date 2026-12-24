@@ -40,7 +40,14 @@ final class PifuRenderBindings {
     static void register() {
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) ->
                 helper.register(new HatRenderLayer((LivingEntityRenderer) renderer)));
-        CustomSkinRenderPipeline.MODEL.register(PifuMeshModels::wrapLookup);
+        CustomSkinRenderPipeline.MESH.register(com.pifu.client.model.PifuOnDemandMeshLoader::renderMesh);
+        CustomSkinRenderPipeline.MODEL.register((id, original) -> {
+            var meshProxy = com.pifu.client.model.PifuOnDemandMeshLoader.wrapLookup(id, original);
+            if (meshProxy != null) return meshProxy;
+            var rawHatProxy = wrapRawHatOnDemand(id, original);
+            if (rawHatProxy != null) return rawHatProxy;
+            return PifuMeshModels.wrapLookup(id, original);
+        });
         CustomSkinRenderPipeline.HIDE_BACK.register(entity -> {
             if (!(entity instanceof AbstractClientPlayer player)) return false;
             if (MainModPreview.isPreviewing(player)) {
@@ -134,6 +141,43 @@ final class PifuRenderBindings {
     private static boolean isHat(ItemStack stack) {
         return !stack.isEmpty() && "hats".equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
     }
+    private static final ThreadLocal<Boolean> RESOLVING_RAW_HAT = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private static net.minecraft.client.resources.model.BakedModel wrapRawHatOnDemand(
+            net.minecraft.resources.ResourceLocation id,
+            net.minecraft.client.resources.model.BakedModel original) {
+        if (id == null || original == null
+                || !com.habitrain.lottery.api.skin.client.asset.SkinAssetApi.isOnDemandEnabled()) {
+            return null;
+        }
+        if (original instanceof com.habitrain.lottery.api.skin.client.asset.SkinBoundsProvider) {
+            return null;
+        }
+        if (!"hats".equals(id.getNamespace()) || id.getPath().indexOf('/') >= 0) {
+            return null;
+        }
+        String name = id.getPath();
+        if (com.pifu.compat.PifuSkinRegistrar.HAT_BLACKLIST.contains(name)) {
+            return null;
+        }
+        if (Boolean.TRUE.equals(RESOLVING_RAW_HAT.get())) {
+            return null;
+        }
+        RESOLVING_RAW_HAT.set(Boolean.TRUE);
+        try {
+            ItemStack preview = com.habitrain.lottery.api.skin.SkinItems.preview("hat/" + name);
+            if (preview == null || preview.isEmpty()) {
+                return null;
+            }
+            var resolved = CustomSkinRenderPipeline.client().model(preview, false, original);
+            return resolved == original ? null : resolved;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            RESOLVING_RAW_HAT.set(Boolean.FALSE);
+        }
+    }
+
     private static boolean invisible(LivingEntity entity, ItemStack stack) {
         var viewer = Minecraft.getInstance().player;
         return entity.isSpectator() || viewer != null && entity.isInvisibleTo(viewer) || isHat(stack) && entity.isInvisible();

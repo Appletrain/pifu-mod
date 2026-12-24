@@ -99,7 +99,21 @@ public final class PifuGeometry {
         return meshes;
     }
 
-    private static Mesh parse(ResourceLocation file, JsonObject root) {
+    /** 按需读取单份几何文件（供 {@link PifuOnDemandMeshLoader} 后台线程调用，不在启动期扫描全部几何）。 */
+    static Mesh loadOne(ResourceManager resources, ResourceLocation file) {
+        var resource = resources.getResource(file);
+        if (resource.isEmpty()) {
+            return null;
+        }
+        try (BufferedReader reader = resource.get().openAsReader()) {
+            return parse(file, JsonParser.parseReader(reader).getAsJsonObject());
+        } catch (Exception error) {
+            LOGGER.warn("[pifu] 按需几何文件 {} 读取失败：{}", file, error.toString());
+            return null;
+        }
+    }
+
+    static Mesh parse(ResourceLocation file, JsonObject root) {
         String modelId = root.has("model") ? root.get("model").getAsString() : null;
         if (modelId == null || modelId.isBlank()) {
             LOGGER.warn("[pifu] 几何文件 {} 缺少 \"model\" 字段，已跳过", file);

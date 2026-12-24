@@ -87,8 +87,13 @@ public final class HatAnchorHelper {
 
    /** 真正读模型 json；读不到就 head。 */
    private static String readAnchor(String path) throws Exception {
-      ResourceLocation json = ResourceLocation.fromNamespaceAndPath("hats", "models/item/" + path + ".json");
-      Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(json);
+      var manager = Minecraft.getInstance().getResourceManager();
+      Optional<Resource> resource = manager.getResource(
+              ResourceLocation.fromNamespaceAndPath("hats", "skin_models/" + path + ".json"));
+      if (resource.isEmpty()) {
+         resource = manager.getResource(
+                 ResourceLocation.fromNamespaceAndPath("hats", "models/item/" + path + ".json"));
+      }
       if (resource.isEmpty()) {
          return HEAD;
       }

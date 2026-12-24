@@ -34,6 +34,7 @@ $zip = [System.IO.Compression.ZipFile]::OpenRead($Jar)
 try {
     # ---- load every model json + the set of textures that exist in this jar
     $models = @{}
+    $skinModels = @{}
     $sprites = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($entry in $zip.Entries) {
         if ($entry.FullName -match '^assets/([^/]+)/models/(.+)\.json$') {
@@ -41,9 +42,17 @@ try {
             $reader = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
             $models[$key] = $reader.ReadToEnd()
             $reader.Dispose()
+        } elseif ($entry.FullName -match '^assets/hats/skin_models/([^/]+)\.json$') {
+            $key = 'hats:item/' + $Matches[1]
+            $reader = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
+            $skinModels[$key] = $reader.ReadToEnd()
+            $reader.Dispose()
         } elseif ($entry.FullName -match '^assets/([^/]+)/textures/(.+)\.png$') {
             [void]$sprites.Add($Matches[1] + ':' + $Matches[2])
         }
+    }
+    foreach ($sk in $skinModels.Keys) {
+        $models[$sk] = $skinModels[$sk]
     }
     Write-Host ("loaded " + $models.Count + " model(s) and " + $sprites.Count + " sprite(s) from " + (Split-Path $Jar -Leaf))
 
@@ -79,7 +88,7 @@ try {
     }
 
     # Which models can the wardrobe show? Exactly what the registrar registers as a skin.
-    $hatBlacklist = @('hatparent', 'hatparent2', 'haticon', 'simplehats_icon')
+    $hatBlacklist = @('hatparent', 'hatparent2', 'haticon', 'simplehats_icon', 'skin_stub')
     $targets = New-Object System.Collections.ArrayList
     foreach ($key in $models.Keys) {
         if ($key -match '^hats:item/([^/]+)$') {

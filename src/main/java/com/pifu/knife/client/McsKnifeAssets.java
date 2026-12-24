@@ -4,7 +4,15 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.habitrain.lottery.api.skin.SkinDefinition;
 import com.habitrain.lottery.api.skin.SkinItems;
+import com.habitrain.lottery.api.skin.client.asset.AssetBudgetHints;
+import com.habitrain.lottery.api.skin.client.asset.LoadPriority;
+import com.habitrain.lottery.api.skin.client.asset.ManagedSkinAsset;
+import com.habitrain.lottery.api.skin.client.asset.PreparedAsset;
+import com.habitrain.lottery.api.skin.client.asset.SkinAssetApi;
+import com.habitrain.lottery.api.skin.client.asset.SkinAssetKey;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.pifu.knife.KnifeLog;
 import com.pifu.knife.api.client.animation.Animations;
 import com.pifu.knife.api.client.animation.ObjectAnimation;
@@ -15,22 +23,26 @@ import com.pifu.knife.client.resource.pojo.model.BedrockModelPOJO;
 import com.pifu.knife.client.resource.pojo.model.CubesItem;
 import com.pifu.knife.client.resource.serialize.AnimationKeyframesSerializer;
 import com.pifu.knife.client.resource.serialize.SoundEffectKeyframesSerializer;
+import java.io.IOException;
 import java.io.Reader;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.ItemTransform;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -42,13 +54,14 @@ import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3f;
 
 /**
- * 骨骼驱动武器（MCS2 / DeltaForce / FMIC / YZM-64）的客户端资源加载与缓存：
+ * 骨骼驱动武器（MCS2 / DeltaForce / FMIC / YZM-64 / RSh-12）的客户端按需加载器与清单索引：
  * <ul>
- *   <li>接入 {@link IdentifiableResourceReloadListener}，启动与 F3+T 重载期在后台 Worker 线程异步解析 geo/anim/display，
- *       彻底消除对局中首次掏刀或遇到持刀玩家时的渲染线程同步 I/O 卡顿；</li>
- *   <li>3D 贴图优先读取 {@code pifu:textures/bedrock/<kind>/<id>.png}（脱离全局方块图集，消除双重显存），
- *       不存在时自动回退 {@code starrailexpress:textures/item/skins/<kind>/<id>.png} 以兼容外部私有皮肤包；</li>
- *   <li>加载期预计算 {@link ItemTransform}、{@link RenderType} 与常量缩放向量，渲染热路径零分配。</li>
+ *   <li>启动与 F3+T 重载期<b>只读取轻量级 {@code pifu:bedrock/skins*.json} 清单</b>（&lt; 10 KiB），
+ *       绝不解析任何 geo/anim/display JSON 或上传 2048×2048 贴图；</li>
+ *   <li>通过 {@link SkinAssetApi#registerLoader} 接入统一预算调度器：后台 IO 线程按需解析单把武器的
+ *       geo/anim/display 并调用 {@link SkinAssetApi#readAndScaleTexture} 自动执行低配 2048→1024 降采样，
+ *       渲染线程上传独立 {@link DynamicTexture}，淘汰时释放独立 GPU 纹理；</li>
+ *   <li>仅向 {@code ModelLoadingPlugin} 注册轻量 2D 物品栏 {@code *_icon} 模型，保证快捷栏图标清晰不缺失。</li>
  * </ul>
  */
 public final class McsKnifeAssets {
@@ -63,20 +76,52 @@ public final class McsKnifeAssets {
             .create();
 
     private static final List<String> MANIFESTS =
-            List.of("pifu:bedrock/skins.json", "pifu:bedrock/skins_df.json", "pifu:bedrock/skins_hs.json");
+            List.of("pifu:bedrock/skins.json", "pifu:bedrock/skins_df.json", "pifu:bedrock/skins_hs.json",
+                    "pifu:bedrock/skins_gun.json");
 
     private static final Vector3f SCALE_FIXED_DEFAULT = new Vector3f(1.2f, 1.2f, 1.2f);
     private static final Vector3f SCALE_WORLD_DEFAULT = new Vector3f(0.6f, 0.6f, 0.6f);
     private static final Vector3f SCALE_UNIT = new Vector3f(1.0f, 1.0f, 1.0f);
+    private static final long ESTIMATED_RIG_HEAP_BYTES = 1024L * 1024L;
 
-    /** 原子发布的完整资源快照；重载完成后由游戏线程无锁切换。 */
+    private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
+    /** 轻量清单索引（< 10 KiB，常驻内存，用于按需加载定位 geo/anim/display）。 */
+    private static volatile ManifestIndex manifestIndex = ManifestIndex.EMPTY;
+    /** 仅当玩家显式关闭按需加载（回退旧模式）时使用的全量快照。 */
     private static volatile Snapshot current = Snapshot.EMPTY;
 
     private McsKnifeAssets() {
     }
 
-    /** 注册异步资源重载监听器（在 {@code ClientSetup#onInitializeClient} 调用）。 */
+    /** 注册轻量清单重载监听、SkinAssetApi 按需加载器与 2D 快捷栏图标模型（在 {@code ClientSetup#onInitializeClient} 调用）。 */
     public static void registerReloadListener() {
+        if (!REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
+
+        SkinAssetApi.registerLoader(
+                "pifu",
+                McsKnifeAssets::isBedrockSkin,
+                McsKnifeAssets::prepareBedrockAsync);
+
+        // 快捷栏/背包 2D 图标仍走极轻量的 item/generated *_icon 模型（零 3D 元素），避免物品栏图标缺失。
+        ModelLoadingPlugin.register(context -> {
+            if (!SkinAssetApi.isOnDemandEnabled()) {
+                return;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.getResourceManager() == null) {
+                return;
+            }
+            ManifestIndex index = loadManifestIndex(mc.getResourceManager());
+            manifestIndex = index;
+            for (Spec spec : index.byId.values()) {
+                String kind = spec.type == null ? "knife" : spec.type;
+                context.addModels(ResourceLocation.fromNamespaceAndPath(
+                        "starrailexpress", "item/skins/" + kind + "/" + spec.id));
+            }
+        });
+
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(
                 new IdentifiableResourceReloadListener() {
                     @Override
@@ -92,6 +137,17 @@ public final class McsKnifeAssets {
                             ProfilerFiller applyProfiler,
                             Executor backgroundExecutor,
                             Executor gameExecutor) {
+                        if (SkinAssetApi.isOnDemandEnabled()) {
+                            return CompletableFuture
+                                    .supplyAsync(() -> loadManifestIndex(manager), backgroundExecutor)
+                                    .thenCompose(barrier::wait)
+                                    .thenAcceptAsync(index -> {
+                                        manifestIndex = index;
+                                        current = Snapshot.EMPTY;
+                                        KnifeLog.LOGGER.info("mcs knife on-demand manifest ready: {} entries (0 eager rigs)",
+                                                index.byId.size());
+                                    }, gameExecutor);
+                        }
                         return CompletableFuture
                                 .supplyAsync(() -> prepareSnapshot(manager), backgroundExecutor)
                                 .thenCompose(barrier::wait)
@@ -102,6 +158,19 @@ public final class McsKnifeAssets {
                                 }, gameExecutor);
                     }
                 });
+    }
+
+    public static boolean isBedrockSkin(SkinDefinition def) {
+        if (def == null) {
+            return false;
+        }
+        String entry = def.type() + "/" + def.id();
+        for (int i = 0, n = ENTRY_PREFIXES.size(); i < n; i++) {
+            if (entry.startsWith(ENTRY_PREFIXES.get(i))) {
+                return true;
+            }
+        }
+        return manifestIndex.byId.containsKey(def.id());
     }
 
     /** 物品是不是 tacz 类骨骼武器皮肤；是则返回皮肤 id，否则 null。 */
@@ -122,10 +191,22 @@ public final class McsKnifeAssets {
         return null;
     }
 
-    /** 取某个皮肤的模型资源（已在重载期异步预加载完成；仅极端回退时按需同步加载）。 */
+    /** 取某个皮肤的模型资源（按需模式非阻塞查询 SkinAssetApi；旧模式退回全量快照）。 */
     public static Entry entryOf(ItemStack stack) {
         String id = skinIdOf(stack);
         if (id == null) {
+            return null;
+        }
+        if (SkinAssetApi.isOnDemandEnabled()) {
+            String entryKey = SkinItems.entryOf(stack);
+            if (entryKey == null) {
+                return null;
+            }
+            BedrockWeaponAsset asset = SkinAssetApi.getIfReady(entryKey, BedrockWeaponAsset.class);
+            if (asset != null) {
+                return asset.entry;
+            }
+            SkinAssetApi.requestLoad(entryKey, LoadPriority.DYNAMIC);
             return null;
         }
         Snapshot snap = current;
@@ -142,14 +223,36 @@ public final class McsKnifeAssets {
         return snap.entries.get(id);
     }
 
-    private static Snapshot prepareSnapshot(ResourceManager manager) {
-        Map<String, String> geoBySkin = new HashMap<>();
-        Map<String, String> animBySkin = new HashMap<>();
-        Map<String, String> displayBySkin = new HashMap<>();
-        Map<String, String> typeBySkin = new HashMap<>();
-        Map<String, String> modeBySkin = new HashMap<>();
-        Map<String, String> reticleBySkin = new HashMap<>();
+    private static PreparedBedrockWeapon prepareBedrockAsync(
+            SkinAssetKey key, ResourceManager manager, AssetBudgetHints hints) throws IOException {
+        String id = key.definition().id();
+        ManifestIndex index = manifestIndex;
+        Spec spec = index.byId.get(id);
+        if (spec == null) {
+            index = loadManifestIndex(manager);
+            manifestIndex = index;
+            spec = index.byId.get(id);
+        }
+        if (spec == null) {
+            throw new IOException("No bedrock weapon manifest entry for " + key.skinEntry());
+        }
+        try {
+            Map<String, Loaded> localRigs = new HashMap<>(2);
+            Entry parsed = loadEntry(manager, localRigs, spec.id, spec.geo, spec.anim,
+                    spec.display, spec.type, spec.thirdPerson, spec.reticle);
+            NativeImage image = SkinAssetApi.readAndScaleTexture(manager, parsed.texture(), hints);
+            long vramBytes = (long) image.getWidth() * image.getHeight() * 4L;
+            ResourceLocation dynTexId = ResourceLocation.fromNamespaceAndPath("pifu", "ondemand/bedrock/" + id);
+            return new PreparedBedrockWeapon(parsed, dynTexId, image, vramBytes, ESTIMATED_RIG_HEAP_BYTES);
+        } catch (IOException io) {
+            throw io;
+        } catch (Exception ex) {
+            throw new IOException("Failed loading bedrock weapon " + id, ex);
+        }
+    }
 
+    private static ManifestIndex loadManifestIndex(ResourceManager manager) {
+        Map<String, Spec> specs = new HashMap<>();
         try {
             Set<ResourceLocation> manifests = new LinkedHashSet<>();
             for (String manifest : MANIFESTS) {
@@ -176,34 +279,116 @@ public final class McsKnifeAssets {
                 for (var element : root.getAsJsonArray("skins")) {
                     JsonObject skin = element.getAsJsonObject();
                     String id = skin.get("id").getAsString();
-                    if (skin.has("geo")) geoBySkin.put(id, skin.get("geo").getAsString());
-                    if (skin.has("anim")) animBySkin.put(id, skin.get("anim").getAsString());
-                    if (skin.has("display")) displayBySkin.put(id, skin.get("display").getAsString());
-                    if (skin.has("type")) typeBySkin.put(id, skin.get("type").getAsString());
-                    if (skin.has("thirdPerson")) modeBySkin.put(id, skin.get("thirdPerson").getAsString());
-                    if (skin.has("reticle")) reticleBySkin.put(id, skin.get("reticle").getAsString());
+                    String geo = skin.has("geo") ? skin.get("geo").getAsString() : null;
+                    if (geo == null) {
+                        continue;
+                    }
+                    String anim = skin.has("anim") ? skin.get("anim").getAsString() : null;
+                    String display = skin.has("display") ? skin.get("display").getAsString() : null;
+                    String type = skin.has("type") ? skin.get("type").getAsString() : "knife";
+                    String mode = skin.has("thirdPerson") ? skin.get("thirdPerson").getAsString() : null;
+                    String reticle = skin.has("reticle") ? skin.get("reticle").getAsString() : null;
+                    specs.put(id, new Spec(id, geo, anim, display, type, mode, reticle));
                 }
             }
         } catch (Throwable throwable) {
-            KnifeLog.LOGGER.error("mcs knife manifest load failed", throwable);
-            return new Snapshot(Map.of(), 0, true);
+            KnifeLog.LOGGER.error("mcs knife manifest index load failed", throwable);
         }
+        return new ManifestIndex(Map.copyOf(specs));
+    }
 
+    private static Snapshot prepareSnapshot(ResourceManager manager) {
+        ManifestIndex index = loadManifestIndex(manager);
+        manifestIndex = index;
         Map<String, Loaded> loadedRigs = new HashMap<>();
-        Map<String, Entry> entries = new HashMap<>(geoBySkin.size() * 2);
-        for (Map.Entry<String, String> skinEntry : geoBySkin.entrySet()) {
-            String id = skinEntry.getKey();
-            String geo = skinEntry.getValue();
-            String anim = animBySkin.get(id);
+        Map<String, Entry> entries = new HashMap<>(index.byId.size() * 2);
+        for (Spec spec : index.byId.values()) {
             try {
-                Entry loaded = loadEntry(manager, loadedRigs, id, geo, anim,
-                        displayBySkin.get(id), typeBySkin.get(id), modeBySkin.get(id), reticleBySkin.get(id));
-                entries.put(id, loaded);
+                Entry loaded = loadEntry(manager, loadedRigs, spec.id, spec.geo, spec.anim,
+                        spec.display, spec.type, spec.thirdPerson, spec.reticle);
+                entries.put(spec.id, loaded);
             } catch (Throwable throwable) {
-                KnifeLog.LOGGER.error("mcs knife load failed: {} (geo {}, anim {})", id, geo, anim, throwable);
+                KnifeLog.LOGGER.error("mcs knife load failed: {} (geo {}, anim {})",
+                        spec.id, spec.geo, spec.anim, throwable);
             }
         }
         return new Snapshot(Map.copyOf(entries), loadedRigs.size(), true);
+    }
+
+    private record Spec(
+            String id, String geo, String anim, String display,
+            String type, String thirdPerson, String reticle) {
+    }
+
+    private record ManifestIndex(Map<String, Spec> byId) {
+        static final ManifestIndex EMPTY = new ManifestIndex(Map.of());
+    }
+
+    private static final class PreparedBedrockWeapon implements PreparedAsset<BedrockWeaponAsset> {
+        private final Entry parsedEntry;
+        private final ResourceLocation dynTexId;
+        private NativeImage image;
+        private final long vramBytes;
+        private final long heapBytes;
+
+        PreparedBedrockWeapon(Entry parsedEntry, ResourceLocation dynTexId, NativeImage image,
+                              long vramBytes, long heapBytes) {
+            this.parsedEntry = parsedEntry;
+            this.dynTexId = dynTexId;
+            this.image = image;
+            this.vramBytes = vramBytes;
+            this.heapBytes = heapBytes;
+        }
+
+        @Override
+        public BedrockWeaponAsset commitOnRenderThread(TextureManager textures) {
+            textures.register(dynTexId, new DynamicTexture(image));
+            image = null;
+            Entry bound = parsedEntry.withTexture(dynTexId);
+            return new BedrockWeaponAsset(bound, dynTexId, vramBytes, heapBytes);
+        }
+
+        @Override
+        public long estimatedUploadBytes() {
+            return vramBytes;
+        }
+
+        @Override
+        public void close() {
+            if (image != null) {
+                image.close();
+                image = null;
+            }
+        }
+    }
+
+    private static final class BedrockWeaponAsset implements ManagedSkinAsset {
+        final Entry entry;
+        final ResourceLocation dynTexId;
+        final long vramBytes;
+        final long heapBytes;
+
+        BedrockWeaponAsset(Entry entry, ResourceLocation dynTexId, long vramBytes, long heapBytes) {
+            this.entry = entry;
+            this.dynTexId = dynTexId;
+            this.vramBytes = vramBytes;
+            this.heapBytes = heapBytes;
+        }
+
+        @Override
+        public long estimatedVramBytes() {
+            return vramBytes;
+        }
+
+        @Override
+        public long estimatedHeapBytes() {
+            return heapBytes;
+        }
+
+        @Override
+        public void unload(TextureManager textures) {
+            textures.release(dynTexId);
+        }
     }
 
     private static Entry loadEntry(ResourceManager manager, Map<String, Loaded> loadedRigs,
@@ -406,6 +591,24 @@ public final class McsKnifeAssets {
             this.clips = clips;
             this.thirdPersonMode = thirdPersonMode;
             this.reticle = reticle;
+        }
+
+        private Entry(Entry source, ResourceLocation overrideTexture) {
+            this.id = source.id;
+            this.model = source.model;
+            this.bakedTransforms = source.bakedTransforms;
+            this.bakedScales = source.bakedScales;
+            this.taczScale = source.taczScale;
+            this.displayOffset = source.displayOffset;
+            this.texture = overrideTexture;
+            this.clips = source.clips;
+            this.thirdPersonMode = source.thirdPersonMode;
+            this.type = source.type;
+            this.reticle = source.reticle;
+        }
+
+        Entry withTexture(ResourceLocation overrideTexture) {
+            return new Entry(this, overrideTexture);
         }
 
         public ResourceLocation reticle() {

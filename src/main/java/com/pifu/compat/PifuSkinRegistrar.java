@@ -72,7 +72,7 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
     /** 帽子模型目录（物品 id、皮肤 id、图标都取自这里的文件名）。 */
     public static final String HAT_MODELS_DIR = "assets/hats/models/item";
     /** 与 {@code HatItemRegistry} 完全一致的黑名单（这些 json 不是帽子）。 */
-    public static final Set<String> HAT_BLACKLIST = Set.of("hatparent", "hatparent2", "simplehats_icon", "haticon");
+    public static final Set<String> HAT_BLACKLIST = Set.of("hatparent", "hatparent2", "simplehats_icon", "haticon", "skin_stub");
 
     // ------------------------------------------------------- 背部皮肤（官方 back）
 

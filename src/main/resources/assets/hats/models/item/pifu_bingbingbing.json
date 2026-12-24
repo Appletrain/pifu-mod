@@ -1,1 +1,1 @@
-{"hats:anchor":"head","format_version":"26.3","credit":"Made with Blockbench","texture_size":[32,32],"textures":{"1":"hats:item/hats/pifu_bingbingbing","particle":"hats:item/hats/pifu_bingbingbing"},"elements":[{"from":[31.9,31.9,31.9],"to":[32.0,32.0,32.0],"faces":{"north":{"uv":[0,0,0.1,0.1],"texture":"#1"},"south":{"uv":[0,0,0.1,0.1],"texture":"#1"}}}],"display":{"head":{"translation":[0,14.5,0]}},"groups":[{"name":"ICE","origin":[6.5,1.5,7.5],"scope":0,"color":0,"children":[0,1,2,3,4,5]}]}
+{"parent":"hats:item/skin_stub"}

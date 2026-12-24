@@ -98,6 +98,22 @@ public final class PifuMeshModels {
         return id != null && id.getPath().endsWith("_in_hand");
     }
 
+    static boolean isRegisteredItemModel(ResourceLocation id) {
+        if (id == null) {
+            return false;
+        }
+        String path = id.getPath();
+        if (!path.startsWith("item/")) {
+            return false;
+        }
+        String itemPath = path.substring("item/".length());
+        if (itemPath.isEmpty() || itemPath.indexOf('/') >= 0) {
+            return false;
+        }
+        ResourceLocation itemId = ResourceLocation.tryBuild(id.getNamespace(), itemPath);
+        return itemId != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(itemId);
+    }
+
     static boolean containsPifuMesh(BakedModel model) {
         BakedModel current = model;
         for (int depth = 0; depth < 8 && current != null; depth++) {
@@ -160,18 +176,30 @@ public final class PifuMeshModels {
             return;
         }
 
+        PifuOnDemandMeshLoader.register();
+
         PreparableModelLoadingPlugin.register(
                 (resourceManager, executor) ->
                         CompletableFuture.supplyAsync(
-                                () -> beginReloadCycle(PifuGeometry.loadAll(resourceManager)),
+                                () -> com.habitrain.lottery.api.skin.client.asset.SkinAssetApi.isOnDemandEnabled()
+                                        ? beginReloadCycle(Map.of())
+                                        : beginReloadCycle(PifuGeometry.loadAll(resourceManager)),
                                 executor),
                 (cycle, context) -> {
                     if (cycle.isEmpty()) {
-                        return;                                 // 没有几何文件：完全不参与，行为与以前一致
+                        return;                                 // 按需模式或无几何文件：完全不参与启动期烘焙
                     }
-                    // 头饰模型模板不是方块模型、也不是任何物品的模型（宿主在运行期按 id 查表），
-                    // vanilla 默认不会烘它们 → 不显式声明就永远拿不到自建几何（2026-11-26 修复）。
-                    context.addModels(cycle.canonicalMeshIds());
+                    // 仅对非注册物品自带模型（如 starrailexpress:item/skins/... 或 hats:item/skins/back/...）显式 addModels；
+                    // 已在 BuiltInRegistries.ITEM 注册的 hats:item/<id> 已由原版自动烘焙为 #inventory，重复 addModels 会翻倍烘焙。
+                    List<ResourceLocation> extraModels = new java.util.ArrayList<>();
+                    for (ResourceLocation meshId : cycle.canonicalMeshIds()) {
+                        if (!isRegisteredItemModel(meshId)) {
+                            extraModels.add(meshId);
+                        }
+                    }
+                    if (!extraModels.isEmpty()) {
+                        context.addModels(extraModels);
+                    }
                     context.modifyModelAfterBake().register((model, bakeContext) ->
                             cycle.wrapAfterBake(model, bakeContext.resourceId(), bakeContext.textureGetter()));
                 });

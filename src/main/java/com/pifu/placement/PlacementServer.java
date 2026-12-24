@@ -94,6 +94,32 @@ public final class PlacementServer {
                 }
             });
         });
+
+        com.habitrain.lottery.api.skin.MatchSkinCollector.EVENT.register((level, players, sink) -> {
+            if (level == null || players == null || sink == null) {
+                return;
+            }
+            MinecraftServer server = level.getServer();
+            if (server == null) {
+                return;
+            }
+            Data data = data(server);
+            for (ServerPlayer player : players) {
+                PlacementSnapshot snap = data.snapshots.get(player.getUUID());
+                if (snap == null || snap.isEmpty()) {
+                    continue;
+                }
+                for (int i = 0; i < PlacementSnapshot.SLOT_COUNT; i++) {
+                    PlacementSlot slot = snap.slot(i);
+                    if (!slot.isEmpty()) {
+                        String entry = slot.entry();
+                        if (entry != null && !entry.isBlank()) {
+                            sink.accept(entry);
+                        }
+                    }
+                }
+            }
+        });
     }
 
     /** 停服/单人切档时清理限流表，避免残留跨档状态。 */

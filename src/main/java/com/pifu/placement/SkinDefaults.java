@@ -146,10 +146,23 @@ public final class SkinDefaults {
         } catch (RuntimeException ex) {
             return null;
         }
-        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(location.getNamespace(),
-                "models/" + location.getPath() + ".json");
+        var manager = Minecraft.getInstance().getResourceManager();
+        Optional<Resource> resource = Optional.empty();
+        if ("hats".equals(location.getNamespace())
+                && location.getPath().startsWith("item/")
+                && !location.getPath().startsWith("item/skins/")) {
+            String hatName = location.getPath().substring("item/".length());
+            if (!hatName.isEmpty() && hatName.indexOf('/') < 0) {
+                resource = manager.getResource(
+                        ResourceLocation.fromNamespaceAndPath("hats", "skin_models/" + hatName + ".json"));
+            }
+        }
+        if (resource.isEmpty()) {
+            ResourceLocation file = ResourceLocation.fromNamespaceAndPath(location.getNamespace(),
+                    "models/" + location.getPath() + ".json");
+            resource = manager.getResource(file);
+        }
         try {
-            Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(file);
             if (resource.isEmpty()) {
                 return null;
             }

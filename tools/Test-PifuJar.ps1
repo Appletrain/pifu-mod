@@ -94,7 +94,7 @@ Write-Host ""
 # Ported baseline -- the numbers this mod shipped with when it was adapted to API v3.
 $BASE_HATS = 349
 $BASE_WEAPON_SKINS = 75
-$BASE_HAT_MODELS = 701
+$BASE_HAT_MODELS = 352
 $BASE_HAT_TEXTURES = 417
 $BASE_HAT_MCMETA = 131
 $BASE_WEAPON_MODELS = 108
@@ -255,7 +255,7 @@ try {
     Check 'hat model json: jar matches source' ($hatModelTotal -eq (Count-Source 'assets\hats\models\item' '.json')) ("jar=" + $hatModelTotal + " src=" + (Count-Source 'assets\hats\models\item' '.json'))
     Check 'hat model json: not below the ported baseline' ($hatModelTotal -ge $BASE_HAT_MODELS) ("jar=" + $hatModelTotal + " baseline=" + $BASE_HAT_MODELS)
 
-    $blacklist = @('hatparent', 'hatparent2', 'haticon', 'simplehats_icon')
+    $blacklist = @('hatparent', 'hatparent2', 'haticon', 'simplehats_icon', 'skin_stub')
     $hatIds = New-Object System.Collections.ArrayList
     $hatFrameIds = New-Object System.Collections.ArrayList
     foreach ($name in (Get-EntryNames 'assets/hats/models/item/' '.json')) {
@@ -274,8 +274,10 @@ try {
         Write-Output ("  [info] animation frames shipped (not counted as hats): " + ($hatFrameIds -join ','))
     }
     Check 'registrable hat count: not below the ported baseline (349)' ($hatIds.Count -ge $BASE_HATS) ("count=" + $hatIds.Count)
-    Check 'registrable hats: every one has exactly one _in_hand variant' ($hatInHand -eq $hatIds.Count) ("hats=" + $hatIds.Count + " in_hand=" + $hatInHand)
-    Check 'base models = registrable hats + utility models + animation frames' ($hatBase -eq ($hatIds.Count + 3 + $hatFrameIds.Count)) ("base=" + $hatBase + " hats=" + $hatIds.Count + " frames=" + $hatFrameIds.Count)
+    Check 'registrable hats: unused _in_hand variants are removed' ($hatInHand -eq 0) ("hats=" + $hatIds.Count + " in_hand=" + $hatInHand)
+    Check 'base models = registrable hats + utility models + animation frames' ($hatBase -eq ($hatIds.Count + 4 + $hatFrameIds.Count)) ("base=" + $hatBase + " hats=" + $hatIds.Count + " frames=" + $hatFrameIds.Count)
+    $hatSkinModels = Count-Entries 'assets/hats/skin_models/' '.json'
+    Check 'migrated hat skin_models count matches registrable hats' ($hatSkinModels -eq $hatIds.Count) ("skin_models=" + $hatSkinModels + " hats=" + $hatIds.Count)
 
     $hatPng = Count-Entries 'assets/hats/textures/' '.png'
     $hatMcmeta = Count-Entries 'assets/hats/textures/' '.mcmeta'
@@ -328,12 +330,12 @@ try {
     Check 'hat rarity table is shipped' (Entry-Exists 'data/hats/rarity/hat_rarity.json')
     Check 'hat advancement data is shipped' ((Count-Entries 'data/hats/advancements/' '.json') -ge 9)
 
-    $missingInHand = @()
+    $missingSkinModel = @()
     foreach ($id in $hatIds) {
-        $p = 'assets/hats/models/item/' + $id + '_in_hand.json'
-        if (-not (Entry-Exists $p)) { $missingInHand += $id }
+        $p = 'assets/hats/skin_models/' + $id + '.json'
+        if (-not (Entry-Exists $p)) { $missingSkinModel += $id }
     }
-    Check 'every hat has an _in_hand model' ($missingInHand.Count -eq 0) (($missingInHand | Select-Object -First 5) -join ',')
+    Check 'every hat has its migrated skin_models json' ($missingSkinModel.Count -eq 0) (($missingSkinModel | Select-Object -First 5) -join ',')
 
     # ------------------------- 4b. official `back` cosmetics (main mod >= 1.1.51, adapted 2026-10-07)
     # The 8 formerly body-anchored hats moved to the main mod's first-class `back` type: their models
@@ -380,10 +382,7 @@ try {
     $noParent = @()
     $missingTex = @()
     $texRefPattern = [regex]'hats:item/hats/([A-Za-z0-9_./-]+)'
-    foreach ($name in (Get-EntryNames 'assets/hats/models/item/' '.json')) {
-        if ($name -like '*hatparent*') { continue }
-        # skins/back/<id>.json are the official back cosmetics (positioned by display.fixed, checked in 4b).
-        if ($name -like '*/skins/*') { continue }
+    foreach ($name in (Get-EntryNames 'assets/hats/skin_models/' '.json')) {
         $text = Read-EntryText $name
         if ($null -eq $text) { continue }
         if ((-not $text.Contains('"parent"')) -and (-not $text.Contains('"head"'))) { $noParent += $name }
@@ -398,12 +397,10 @@ try {
     Check 'every referenced hat texture exists in the jar' ($missingTex.Count -eq 0) (($missingTex | Select-Object -First 3) -join ' ; ')
 
     # every hat model must reference exactly the hats:item/hats/<something> namespace
-    # (utility models haticon / hatparent / hatparent2 are not hats and are skipped)
+    # (utility models haticon / hatparent / hatparent2 / skin_stub are not hats and are skipped)
     $badTexNamespace = @()
-    foreach ($name in (Get-EntryNames 'assets/hats/models/item/' '.json')) {
-        # back cosmetics reference hats:item/skins/back/ (their own copies) and are checked in 4b.
-        if ($name -like '*/skins/*') { continue }
-        $id = $name.Substring('assets/hats/models/item/'.Length)
+    foreach ($name in (Get-EntryNames 'assets/hats/skin_models/' '.json')) {
+        $id = $name.Substring('assets/hats/skin_models/'.Length)
         $id = $id.Substring(0, $id.Length - '.json'.Length)
         if ($blacklist -contains $id) { continue }
         $text = Read-EntryText $name
@@ -965,11 +962,10 @@ try {
             # the hand-held variant must exist too: the host renders it while the skin is in hand, and the
             # loader reaches it through the _in_hand alias. Same derivation as $base (works for hats too).
             $baseHand = $base.Substring(0, $base.Length - '.json'.Length) + '_in_hand.json'
-            # A `back` cosmetic never uses an in-hand variant -- the main mod's own availability check skips
-            # it ("!"back".equals(definition.type()) && bakedModel(definition.model(true))"), and back models
-            # are rendered with display.fixed. So the in-hand requirement does not apply to them.
-            $isBackModel = ($base -like 'assets/hats/models/item/skins/back/*')
-            if (-not $isBackModel -and -not (Entry-Exists $baseHand)) {
+            # Hats and `back` cosmetics never use an in-hand variant -- the host's SkinClient skips
+            # _in_hand for both types, so the in-hand requirement applies only to weapon geometry models.
+            $isHatOrBackModel = ($base -like 'assets/hats/models/item/*')
+            if (-not $isHatOrBackModel -and -not (Entry-Exists $baseHand)) {
                 $geometryProblems += ($path + ' has no _in_hand model (the model in hand would miss its geometry)')
             }
             # the base keeps every element vanilla CAN parse (with the author's metadata) and the geometry
@@ -1096,7 +1092,7 @@ try {
     $badAnchors = @()
     $inHandAnchors = @()
     $bodyAnchored = @()
-    foreach ($name in (Get-EntryNames 'assets/hats/models/item/' '.json')) {
+    foreach ($name in (Get-EntryNames 'assets/hats/skin_models/' '.json')) {
         $text = Read-EntryText $name
         if ($null -eq $text) { continue }
         $anchorMatch = [regex]::Match($text, '"hats:anchor"\s*:\s*"([A-Za-z_]+)"')
@@ -1120,6 +1116,58 @@ try {
         if ($bodyAnchored -notcontains ($id + '.json')) { $lostAnchors += $id }
     }
     Check 'the published back accessories keep their torso anchor (for main mod < 1.1.51)' ($lostAnchors.Count -eq 0) ("anchor lost on: " + ($lostAnchors -join ', '))
+
+    # ------------------------------------------------- 14. 64x64 2D flat skin icons coverage
+    $missingIcons = New-Object System.Collections.ArrayList
+    $badIconDims = New-Object System.Collections.ArrayList
+    $iconCount = 0
+    $hatBlacklist = @('hatparent', 'hatparent2', 'simplehats_icon', 'haticon', 'skin_stub')
+    $checkIcon64 = {
+        param([string]$iconPath, [string]$label)
+        if (-not (Entry-Exists $iconPath)) {
+            [void]$missingIcons.Add($label)
+            return
+        }
+        $e = $script:entriesRef[$iconPath]
+        $stream = $e.Open()
+        try {
+            $buf = New-Object byte[] 24
+            $read = $stream.Read($buf, 0, 24)
+            if ($read -lt 24 -or $buf[0] -ne 0x89 -or $buf[1] -ne 0x50 -or $buf[2] -ne 0x4E -or $buf[3] -ne 0x47) {
+                [void]$badIconDims.Add($label + ' invalid-png')
+                return
+            }
+            $iw = ([int]$buf[16] -shl 24) -bor ([int]$buf[17] -shl 16) -bor ([int]$buf[18] -shl 8) -bor [int]$buf[19]
+            $ih = ([int]$buf[20] -shl 24) -bor ([int]$buf[21] -shl 16) -bor ([int]$buf[22] -shl 8) -bor [int]$buf[23]
+            if ($iw -ne 64 -or $ih -ne 64) {
+                [void]$badIconDims.Add($label + ' ' + $iw + 'x' + $ih)
+            }
+        } finally {
+            $stream.Dispose()
+        }
+    }
+    foreach ($name in (Get-EntryNames 'assets/hats/skin_models/' '.json')) {
+        $id = [System.IO.Path]::GetFileNameWithoutExtension($name)
+        if ($hatBlacklist -contains $id) { continue }
+        $iconCount++
+        & $checkIcon64 ('assets/pifu/textures/gui/skin_icons/hat/' + $id + '.png') ('hat/' + $id)
+    }
+    foreach ($name in (Get-EntryNames 'assets/hats/models/item/skins/back/' '.json')) {
+        $id = [System.IO.Path]::GetFileNameWithoutExtension($name)
+        $iconCount++
+        & $checkIcon64 ('assets/pifu/textures/gui/skin_icons/back/' + $id + '.png') ('back/' + $id)
+    }
+    foreach ($wtype in @('knife', 'revolver', 'bat', 'grenade')) {
+        foreach ($name in (Get-EntryNames ('assets/starrailexpress/models/item/skins/' + $wtype + '/') '.json')) {
+            $id = [System.IO.Path]::GetFileNameWithoutExtension($name)
+            if ($id.EndsWith('_in_hand')) { continue }
+            if (-not $id.StartsWith('efikt_') -and -not $id.StartsWith('pifu_')) { continue }
+            if ($wtype -eq 'grenade' -and $id -eq 'efikt_lei') { continue }
+            $iconCount++
+            & $checkIcon64 ('assets/pifu/textures/gui/skin_icons/' + $wtype + '/' + $id + '.png') ($wtype + '/' + $id)
+        }
+    }
+    Check ('every registrable skin ships a 64x64 2D flat icon (count=' + $iconCount + ')') ($missingIcons.Count -eq 0 -and $badIconDims.Count -eq 0) (("missing=" + $missingIcons.Count + " bad=" + $badIconDims.Count + " ") + ((@($missingIcons) + @($badIconDims) | Select-Object -First 4) -join ' ; '))
 }
 finally {
     $zip.Dispose()

@@ -20,6 +20,18 @@ public final class ClientSetup implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        com.habitrain.lottery.api.skin.client.asset.SkinAssetApi.registerModelPathResolver("pifu", id -> {
+            if (id != null && "hats".equals(id.getNamespace())
+                    && id.getPath().startsWith("item/")
+                    && !id.getPath().startsWith("item/skins/")) {
+                String name = id.getPath().substring("item/".length());
+                if (!name.isEmpty() && name.indexOf('/') < 0
+                        && !com.pifu.compat.PifuSkinRegistrar.HAT_BLACKLIST.contains(name)) {
+                    return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("hats", "skin_models/" + name + ".json");
+                }
+            }
+            return null;
+        });
         PifuRenderBindings.register();
         PifuMeshModels.register();
         // 樱花手雷特效实体渲染器（2026-12-13）。
@@ -43,6 +55,9 @@ public final class ClientSetup implements ClientModInitializer {
             com.pifu.compat.OfficialHatsConfig.clearCache();
             com.pifu.compat.HostIdentityBridge.clearCache();
             com.pifu.client.PlacementVisibility.clearCache();
+            com.pifu.placement.PlacementRenderer.invalidate();
+            com.pifu.client.model.PifuOnDemandMeshLoader.clearSessionCaches();
+            com.pifu.client.entity.SakuraBloomRenderer.clearSessionCaches();
             com.pifu.knife.client.McsKnifeRenderer.clearTracks();
         });
         SkinModelDiagnostic.register();

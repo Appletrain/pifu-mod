@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 
 public final class HatItemRegistry {
-   private static final Set<String> BLACKLIST = Set.of("hatparent", "hatparent2", "simplehats_icon", "haticon");
+   private static final Set<String> BLACKLIST = Set.of("hatparent", "hatparent2", "simplehats_icon", "haticon", "skin_stub");
    /** 帽子模型目录（物品 id 取自这里的文件名）。 */
    public static final String MODELS_DIR = "assets/hats/models/item";
    private static final List<Item> ALL_HATS_REGISTRY = new ArrayList<>();

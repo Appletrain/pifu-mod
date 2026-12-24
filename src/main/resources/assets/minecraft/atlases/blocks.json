@@ -4,7 +4,14 @@
       "type": "filter",
       "pattern": {
         "namespace": "^hats$",
-        "path": "^item/skins/back/.*$"
+        "path": "^item/(?!haticon$).*$"
+      }
+    },
+    {
+      "type": "filter",
+      "pattern": {
+        "namespace": "^starrailexpress$",
+        "path": "^item/skins/(?!.*_icon$).*$"
       }
     }
   ]

@@ -61,6 +61,7 @@ public final class SakuraBloomRenderer extends EntityRenderer<SakuraBloomEntity>
             .registerTypeAdapter(CubesItem.class, new CubesItem.Deserializer())
             .registerTypeAdapter(AnimationKeyframes.class, new AnimationKeyframesSerializer())
             .create();
+    private static volatile SakuraBloomRenderer activeInstance;
     private final Map<SakuraBloomEntity, ObjectAnimationRunner> runners = new WeakHashMap<>();
 
     private Rig rig;
@@ -69,6 +70,16 @@ public final class SakuraBloomRenderer extends EntityRenderer<SakuraBloomEntity>
         super(context);
         this.shadowRadius = 0.0F;
         this.shadowStrength = 0.0F;
+        activeInstance = this;
+    }
+
+    /** 断线时释放特效动画状态与已缓存的 Bedrock 骨骼。 */
+    public static void clearSessionCaches() {
+        SakuraBloomRenderer instance = activeInstance;
+        if (instance != null) {
+            instance.runners.clear();
+            instance.rig = null;
+        }
     }
 
     @Override

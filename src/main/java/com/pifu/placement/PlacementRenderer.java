@@ -65,7 +65,7 @@ public final class PlacementRenderer {
             if (stack.isEmpty()) {
                 continue;
             }
-            BakedModel skinModel = modelFor(slot);
+            BakedModel skinModel = modelFor(slot, stack);
             if (skinModel == null) {
                 continue;                               // 查不到模型就不画，绝不露出"纸"
             }
@@ -180,32 +180,38 @@ public final class PlacementRenderer {
      * <p>查表会经过我们的 {@code ModelManagerMeshMixin}，所以自建几何（以及头饰的
      * {@code hats:<name>} 别名）都能命中。</p>
      */
-    private static BakedModel modelFor(PlacementSlot slot) {
+    private static BakedModel modelFor(PlacementSlot slot, ItemStack stack) {
         String key = slot.entry();
         BakedModel cached = MODEL_CACHE.get(key);
         if (cached != null) {
             return cached;
         }
-        ResourceLocation id = SkinStacks.modelId(key);
-        if (id == null) {
-            return null;
+        // 优先走主 mod 皮肤模型解析（兼容按需流式代理 LazySkinBakedModel 与自定义网格代理）
+        BakedModel model = null;
+        try {
+            model = com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline.client().model(stack, false, null);
+        } catch (RuntimeException ignored) {
+            model = null;
         }
         var modelManager = Minecraft.getInstance().getModelManager();
         BakedModel missing = modelManager.getMissingModel();
-        // 优先走宿主 SkinClient.bakedModel(id)（与主 mod BackSkinLayer 完全同源：
-        // 既有物品的 hats:<name>#inventory，也覆盖独立模型 hats:item/skins/back/<name>）。
-        BakedModel model = SkinStacks.bakedModel(id);
         if (model == null || model == missing) {
-            // 兜底 1：裸 ResourceLocation 查表（FabricBakedModelManager，覆盖 back/* 与自定义皮肤模型）
-            model = modelManager.getModel(id);
-        }
-        if (model == null || model == missing) {
-            // 兜底 2：去掉 item/ 前缀再查物品 #inventory 变体（hats:item/<name> → hats:<name>#inventory）
-            String path = id.getPath();
-            if (path.startsWith("item/")) {
-                ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath(
-                        id.getNamespace(), path.substring("item/".length()));
-                model = modelManager.getModel(new ModelResourceLocation(itemId, "inventory"));
+            ResourceLocation id = SkinStacks.modelId(key);
+            if (id == null) {
+                return null;
+            }
+            // 兼容回退：宿主 SkinClient.bakedModel(id)（既有物品 hats:<name>#inventory，也覆盖独立模型）
+            model = SkinStacks.bakedModel(id);
+            if (model == null || model == missing) {
+                model = modelManager.getModel(id);
+            }
+            if (model == null || model == missing) {
+                String path = id.getPath();
+                if (path.startsWith("item/")) {
+                    ResourceLocation itemId = ResourceLocation.fromNamespaceAndPath(
+                            id.getNamespace(), path.substring("item/".length()));
+                    model = modelManager.getModel(new ModelResourceLocation(itemId, "inventory"));
+                }
             }
         }
         if (model == null || model == missing) {
