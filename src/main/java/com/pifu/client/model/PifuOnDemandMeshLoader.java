@@ -209,6 +209,8 @@ public final class PifuOnDemandMeshLoader {
         PoseStack.Pose pose = poses.last();
         Matrix4f poseMat = pose.pose();
         Matrix3f normalMat = pose.normal();
+        boolean forceTranslucent = buffers instanceof com.habitrain.lottery.api.skin.client.asset.SkinRenderTypes.OpacityAwareBufferSource aware
+                && aware.skinOpacity() < 1.0F;
         for (int i = 0; i < asset.batches.length; i++) {
             RenderBatch batch = asset.batches[i];
             float vScale = 1.0F;
@@ -218,7 +220,7 @@ public final class PifuOnDemandMeshLoader {
                 vScale = 1.0F / batch.anim.frameCount;
                 vOffset = frame * vScale;
             }
-            emitQuads(batch.quads, buffers.getBuffer(batch.renderType), poseMat, normalMat, light, overlay, vScale, vOffset);
+            emitQuads(batch.quads, buffers.getBuffer(batch.renderTypeForOpacity(forceTranslucent)), poseMat, normalMat, light, overlay, vScale, vOffset);
             if (batch.emissiveRenderType != null) {
                 emitQuads(batch.quads, buffers.getBuffer(batch.emissiveRenderType), poseMat, normalMat,
                         LightTexture.FULL_BRIGHT, overlay, vScale, vOffset);
@@ -862,13 +864,45 @@ public final class PifuOnDemandMeshLoader {
         }
     }
 
-    private record RenderBatch(
-            float[] quads,
-            ResourceLocation dynTexId,
-            RenderType renderType,
-            @Nullable ResourceLocation dynEmissiveId,
-            @Nullable RenderType emissiveRenderType,
-            @Nullable AnimMeta anim) {
+    private static final class RenderBatch {
+        final float[] quads;
+        final ResourceLocation dynTexId;
+        final boolean translucent;
+        final RenderType renderType;
+        final @Nullable ResourceLocation dynEmissiveId;
+        final @Nullable RenderType emissiveRenderType;
+        final @Nullable AnimMeta anim;
+        private @Nullable RenderType opacityTranslucentRenderType;
+
+        RenderBatch(
+                float[] quads,
+                ResourceLocation dynTexId,
+                boolean translucent,
+                RenderType renderType,
+                @Nullable ResourceLocation dynEmissiveId,
+                @Nullable RenderType emissiveRenderType,
+                @Nullable AnimMeta anim) {
+            this.quads = quads;
+            this.dynTexId = dynTexId;
+            this.translucent = translucent;
+            this.renderType = renderType;
+            this.dynEmissiveId = dynEmissiveId;
+            this.emissiveRenderType = emissiveRenderType;
+            this.anim = anim;
+        }
+
+        RenderType renderTypeForOpacity(boolean forceTranslucent) {
+            if (!forceTranslucent || translucent) {
+                return renderType;
+            }
+            RenderType cached = opacityTranslucentRenderType;
+            if (cached == null) {
+                cached = com.habitrain.lottery.api.skin.client.asset.SkinRenderTypes
+                        .entityTranslucentNoDepthWrite(dynTexId);
+                opacityTranslucentRenderType = cached;
+            }
+            return cached;
+        }
     }
 
     private static final class PreparedMesh implements PreparedAsset<MeshAsset> {
@@ -894,16 +928,22 @@ public final class PifuOnDemandMeshLoader {
             RenderBatch[] committed = new RenderBatch[batches.size()];
             for (int i = 0; i < batches.size(); i++) {
                 PreparedBatch pb = batches.get(i);
+                boolean translucent = com.habitrain.lottery.api.skin.client.asset.SkinRenderTypes
+                        .hasVisiblePartialAlpha(pb.colorImage);
                 textures.register(pb.dynTexId, new DynamicTexture(pb.colorImage));
                 pb.colorImage = null;
                 RenderType emissiveRt = null;
                 if (pb.dynEmissiveId != null && pb.emissiveImage != null) {
                     textures.register(pb.dynEmissiveId, new DynamicTexture(pb.emissiveImage));
                     pb.emissiveImage = null;
-                    emissiveRt = RenderType.entityCutoutNoCull(pb.dynEmissiveId);
+                    emissiveRt = RenderType.entityTranslucentEmissive(pb.dynEmissiveId);
                 }
+                RenderType mainRt = translucent
+                        ? com.habitrain.lottery.api.skin.client.asset.SkinRenderTypes
+                                .entityTranslucentNoDepthWrite(pb.dynTexId)
+                        : RenderType.entityCutoutNoCull(pb.dynTexId);
                 committed[i] = new RenderBatch(
-                        pb.quads, pb.dynTexId, RenderType.entityCutoutNoCull(pb.dynTexId),
+                        pb.quads, pb.dynTexId, translucent, mainRt,
                         pb.dynEmissiveId, emissiveRt, pb.anim);
             }
             return new MeshAsset(committed, baseTransforms, inHandTransforms, localBounds, vramBytes, heapBytes);
