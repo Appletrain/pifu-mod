@@ -7,6 +7,14 @@
       }
     ]
   },
+  "rsh12/rsh12_shoot_proto": {
+    "sounds": [
+      {
+        "name": "pifu:rsh12/rsh12_shoot_proto",
+        "stream": false
+      }
+    ]
+  },
   "rsh12/rsh12_draw": {
     "sounds": [
       {
@@ -139,6 +147,54 @@
     "sounds": [
       {
         "name": "pifu:rsh12/rsh12_inspect_reset",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deag_draw": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deag_draw",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deag_ins": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deag_ins",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deag_put_away": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deag_put_away",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deag_re1": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deag_re1",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deag_re2": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deag_re2",
+        "stream": false
+      }
+    ]
+  },
+  "ayy_deagle/deagle_fire": {
+    "sounds": [
+      {
+        "name": "pifu:ayy_deagle/deagle_fire",
         "stream": false
       }
     ]

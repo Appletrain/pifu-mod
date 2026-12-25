@@ -871,5 +871,12 @@
   "screen.sre.skins.hat.pifu_kg_qitian.name": "Qitian Dasheng",
   "item.hats.pifu_xiaohua_totem": "Little Flower Totem",
   "screen.sre.skins.hat.pifu_xiaohua_totem.name": "Little Flower Totem",
-  "screen.sre.skins.hat.pifu_xiaohua_totem.desc": "A little flower totem guarding your back. (by Huahua)"
+  "screen.sre.skins.hat.pifu_xiaohua_totem.desc": "A little flower totem guarding your back. (by Huahua)",
+  "item.hats.pifu_cat_maid_outfit": "Maid Outfit",
+  "screen.sre.skins.hat.pifu_cat_maid_outfit.name": "Maid Outfit",
+  "screen.sre.skins.hat.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)",
+  "skin.habitrain_lottery.back.pifu_cat_maid_outfit": "Maid Outfit",
+  "skin.habitrain_lottery.back.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)",
+  "screen.sre.skins.back.pifu_cat_maid_outfit.name": "Maid Outfit",
+  "screen.sre.skins.back.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)"
 }

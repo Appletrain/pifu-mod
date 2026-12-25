@@ -114,13 +114,14 @@ public final class McsKnifeRenderer {
             boolean thirdPersonHand = context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
                     || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
             RevolverThirdPersonPose.WorldAnim tpAnim = (thirdPersonHand && animator != null
-                    && "revolver".equals(entry.type()) && "pifu_rsh12".equals(entry.id()))
+                    && "revolver".equals(entry.type())
+                    && ("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id())))
                     ? RevolverThirdPersonPose.worldAnim(animator, entry)
                     : null;
             if (tpAnim != null && tpAnim.clip() != null && !tpAnim.isDraw()) {
                 model.applyClip(tpAnim.clip(), tpAnim.seconds());
                 model.resetRootAndHandTransforms();
-                model.hideBonesForThirdPerson(tpAnim.isReload());
+                model.hideBonesForThirdPerson(tpAnim.isRecoil(), tpAnim.isReload());
             } else {
                 model.cleanAnimationTransform();
                 model.hideBonesForThirdPerson();
@@ -131,17 +132,22 @@ public final class McsKnifeRenderer {
             if (nodePose && entry.displayOffset() != null) {
                 poseStack.translate(entry.displayOffset().x, entry.displayOffset().y, entry.displayOffset().z);
             }
-            // 第三人称开火瞬间叠加克制的额外枪口上抬倾角（绕握把支点原地转动，-X = 枪口朝上）
+            // 第三人称开火瞬间叠加克制的额外枪口上抬倾角（绕各自握把支点原地转动，-X = 枪口朝上）
             if (tpAnim != null && tpAnim.isRecoil() && tpAnim.recoilKick() != 0.0f) {
-                poseStack.translate(0.0f, 1.025f, 0.256f);
+                poseStack.translate(tpAnim.pivotX(), tpAnim.pivotY(), tpAnim.pivotZ());
                 poseStack.mulPose(Axis.XP.rotationDegrees(-tpAnim.recoilKick() * 7.0f));
-                poseStack.translate(0.0f, -1.025f, -0.256f);
+                poseStack.translate(-tpAnim.pivotX(), -tpAnim.pivotY(), -tpAnim.pivotZ());
             }
-            // 第三人称切枪转一圈（绕扳机护圈/握把支点原地后转完整 360°，绝不甩离手掌）
-            if (tpAnim != null && tpAnim.isDraw() && tpAnim.drawSpinDeg() != 0.0f) {
-                poseStack.translate(0.0f, 1.025f, 0.256f);
-                poseStack.mulPose(Axis.XP.rotationDegrees(tpAnim.drawSpinDeg()));
-                poseStack.translate(0.0f, -1.025f, -0.256f);
+            // 第三人称切枪动作：RSH12 原地转枪 360°，A-Y 沿抛物线向上抛起（模型空间 -Y = 向上）并凌空翻满 360° 后落回掌心
+            if (tpAnim != null && tpAnim.isDraw() && (tpAnim.drawSpinDeg() != 0.0f || tpAnim.drawLiftY() != 0.0f)) {
+                if (tpAnim.drawLiftY() != 0.0f) {
+                    poseStack.translate(0.0f, -tpAnim.drawLiftY(), 0.0f);
+                }
+                if (tpAnim.drawSpinDeg() != 0.0f) {
+                    poseStack.translate(tpAnim.pivotX(), tpAnim.pivotY(), tpAnim.pivotZ());
+                    poseStack.mulPose(Axis.XP.rotationDegrees(tpAnim.drawSpinDeg()));
+                    poseStack.translate(-tpAnim.pivotX(), -tpAnim.pivotY(), -tpAnim.pivotZ());
+                }
             }
             // 第三人称 / 多人视角下同步播放换弹/切枪机械音效（受原生枪声开关控制）
             if (tpAnim != null && (tpAnim.isReload() || tpAnim.isDraw()) && tpAnim.clip() != null) {
@@ -515,8 +521,8 @@ public final class McsKnifeRenderer {
             return false;
         }
         if (entry != null && "revolver".equals(entry.type())) {
-            // Rsh12 开火声由服务端确认枪击后统一广播，避免客户端按键预测与服务端拦截重复发声。
-            if ("pifu_rsh12".equals(entry.id())
+            // Rsh12 / A-Y 开火声由服务端确认枪击后统一广播，避免客户端按键预测与服务端拦截重复发声。
+            if (("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id()))
                     && (clipName.startsWith("melee") || clipName.startsWith("shoot"))) {
                 return false;
             }
@@ -535,6 +541,9 @@ public final class McsKnifeRenderer {
     }
 
     private static boolean revolverSoundEnabled(String skinId) {
+        if ("pifu_rsh12".equals(skinId) && com.pifu.Config.rsh12SoundMode == 0) {
+            return false;
+        }
         try {
             if (skinId != null && com.habitrain.lottery.api.skin.SkinSounds.supports("revolver", skinId)) {
                 return com.habitrain.lottery.api.skin.client.SkinSoundPreferences.isEnabled("revolver", skinId);
@@ -545,6 +554,9 @@ public final class McsKnifeRenderer {
     }
 
     public static boolean isRevolverSoundEnabled(ItemStack stack, String skinId) {
+        if ("pifu_rsh12".equals(skinId) && com.pifu.Config.rsh12SoundMode == 0) {
+            return false;
+        }
         try {
             if (skinId != null && com.habitrain.lottery.api.skin.SkinSounds.supports("revolver", skinId)) {
                 return stack != null && !stack.isEmpty()

@@ -13,9 +13,10 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/** 服务端枪击事件把 Rsh12 的动画与专属枪声同步给附近客户端。 */
+/** 服务端枪击事件把 Rsh12 / A-Y 等骨骼左轮的动画与专属枪声同步给附近客户端。 */
 public final class RevolverShotEvents {
     private static final String RSH12_ENTRY = "revolver/pifu_rsh12";
+    private static final String AYY_DEAGLE_ENTRY = "revolver/pifu_ayy_deagle";
     private static final long MAX_TRACK_AGE_TICKS = 200L;
     private static final Map<GunFireContext, Long> CUSTOM_SOUND_SHOTS = new HashMap<>();
 
@@ -65,12 +66,17 @@ public final class RevolverShotEvents {
             return false;
         }
         String entry = SkinItems.entryOf(context.weaponStack());
-        return RSH12_ENTRY.equals(entry);
+        return RSH12_ENTRY.equals(entry) || AYY_DEAGLE_ENTRY.equals(entry);
     }
 
     private static boolean customSoundEnabled(GunFireContext context) {
         try {
-            return SkinSounds.supports("revolver", "pifu_rsh12")
+            String entry = SkinItems.entryOf(context.weaponStack());
+            if (entry == null || !entry.startsWith("revolver/")) {
+                return false;
+            }
+            String id = entry.substring("revolver/".length());
+            return SkinSounds.supports("revolver", id)
                     && SkinSounds.isEnabled(context.weaponStack());
         } catch (RuntimeException ex) {
             return false;

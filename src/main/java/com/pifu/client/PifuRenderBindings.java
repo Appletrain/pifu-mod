@@ -2,10 +2,13 @@ package com.pifu.client;
 
 import com.habitrain.lottery.api.bridge.LotteryPublicQueryAndSkinApi;
 import com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline;
+import com.habitrain.lottery.api.skin.client.SkinSoundPreferences;
+import com.pifu.Config;
 import com.pifu.client.compat.HostHatClientStack;
 import com.pifu.client.compat.MainModPreview;
 import com.pifu.client.gui.PifuStyleButton;
 import com.pifu.client.model.PifuMeshModels;
+import com.pifu.client.render.CatMaidOutfitModel;
 import com.pifu.client.render.HatRenderLayer;
 import com.pifu.client.tacz.FirstPersonArms;
 import com.pifu.client.tacz.GunReticleHud;
@@ -21,7 +24,10 @@ import io.wifi.starrailexpress.contract.client.PlayerPoseRenderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -114,13 +120,39 @@ final class PifuRenderBindings {
         PlayerPoseRenderRegistry.HELD_ITEM.register((model, entity, stack, context, arm, pose, buffers, light) ->
                 hideBodyArms(entity) && McsKnifeAssets.skinIdOf(stack) != null);
         HudVisibilityGate.register(layer -> layer == HudVisibilityGate.Layer.CROSSHAIR && GunReticleHud.suppressesVanillaCrosshair());
+        CustomSkinRenderPipeline.registerBackRenderer("back/pifu_cat_maid_outfit",
+                (model, poses, buffers, light, player, limbSwing, limbSwingAmount, partialTick, ageInTicks, netHeadYaw, headPitch) -> {
+                    var vc = buffers.getBuffer(RenderType.entityCutoutNoCull(CatMaidOutfitModel.TEXTURE));
+                    boolean slimArms = player.getSkin().model() == PlayerSkin.Model.SLIM;
+                    CatMaidOutfitModel.renderAnimated(
+                            poses, vc, light, OverlayTexture.NO_OVERLAY,
+                            model, limbSwing, limbSwingAmount, ageInTicks, player.getId() * 1.37f, slimArms);
+                    return true;
+                });
         LotteryPublicQueryAndSkinApi.registerWardrobeActionWidget(context -> {
             String path = context.selectedSkinId().getPath();
+            if ("revolver/pifu_rsh12".equals(path)) {
+                return Optional.of(new PifuStyleButton(0, 0, 128, 20,
+                        rsh12ModeLabel(),
+                        button -> {
+                            Config.rsh12SoundMode = (Config.rsh12SoundMode + 1) % 3;
+                            Config.save();
+                            try {
+                                SkinSoundPreferences.requestEnabled("revolver", "pifu_rsh12", Config.rsh12SoundMode != 0);
+                            } catch (Throwable ignored) {
+                            }
+                            button.setMessage(rsh12ModeLabel());
+                        }).withTooltip(Component.translatable("pifu.gun_sound.mode.tooltip")));
+            }
             if (!path.startsWith("hat/") && !path.startsWith("back/")) return Optional.empty();
             return Optional.of(new PifuStyleButton(0, 0, 104, 20, Component.translatable("pifu.placement.open"),
                     button -> PlacementClient.open()).withTooltip(Component.translatable(
                     "pifu.placement.open.tooltip", PlacementSnapshot.SLOT_COUNT)));
         });
+    }
+
+    private static Component rsh12ModeLabel() {
+        return Component.translatable("pifu.gun_sound.mode." + Math.floorMod(Config.rsh12SoundMode, 3));
     }
 
     private static boolean warned;
