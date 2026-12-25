@@ -56,6 +56,9 @@ public final class PlacementRenderer {
         if (!(model instanceof HumanoidModel<?> humanoid)) {
             return;
         }
+        Minecraft mc = Minecraft.getInstance();
+        boolean inPlacementPreview = player == mc.player
+                && mc.screen instanceof com.pifu.client.gui.PlacementScreen;
         for (int i = 0; i < PlacementSnapshot.SLOT_COUNT; i++) {
             PlacementSlot slot = snapshot.slot(i);
             if (slot.isEmpty()) {
@@ -88,9 +91,18 @@ public final class PlacementRenderer {
                 ItemDisplayContext displayContext = slot.isBack() ? ItemDisplayContext.FIXED : ItemDisplayContext.HEAD;
                 // 显式把皮肤自己的模型传进去（与主 mod BackSkinLayer 一致）：纸只当载体，
                 // 这样宿主换模型失败时也不会画出一张纸（2026-11-30）。
-                Minecraft.getInstance().getItemRenderer().render(
+                // 世界渲染时通过 CustomSkinRenderPipeline.HOLDER 传入目标玩家，
+                // 让「成长小鸡」等按拥有者动态切换模型的皮肤按目标玩家（或伪装目标）解析阶段；
+                // 在自定义摆放编辑界面预览自己时保持无 HOLDER，避免开启 hideAllHats 时被隐藏策略回退到阶段 1。
+                Runnable draw = () -> mc.getItemRenderer().render(
                         stack, displayContext, false, poseStack, buffer, light,
                         OverlayTexture.NO_OVERLAY, skinModel);
+                if (inPlacementPreview) {
+                    draw.run();
+                } else {
+                    com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline.HOLDER.invoker()
+                            .around(player, stack, draw);
+                }
             } finally {
                 poseStack.popPose();
             }
