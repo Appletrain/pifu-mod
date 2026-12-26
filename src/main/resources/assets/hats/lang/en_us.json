@@ -878,5 +878,11 @@
   "skin.habitrain_lottery.back.pifu_cat_maid_outfit": "Maid Outfit",
   "skin.habitrain_lottery.back.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)",
   "screen.sre.skins.back.pifu_cat_maid_outfit.name": "Maid Outfit",
-  "screen.sre.skins.back.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)"
+  "screen.sre.skins.back.pifu_cat_maid_outfit.desc": "Animated cat ears & tail, an outfit for every server owner (Author: Cheese)",
+  "item.hats.pifu_creeper_doll": "Creeper Doll (by Muyan)",
+  "screen.sre.skins.hat.pifu_creeper_doll.name": "Creeper Doll (by Muyan)",
+  "item.hats.pifu_lehun_doll": "Lehun Doll (by Muyan)",
+  "screen.sre.skins.hat.pifu_lehun_doll.name": "Lehun Doll (by Muyan)",
+  "item.hats.pifu_ender_dragon_doll": "Ender Dragon Doll (by Muyan)",
+  "screen.sre.skins.hat.pifu_ender_dragon_doll.name": "Ender Dragon Doll (by Muyan)"
 }

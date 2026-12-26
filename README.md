@@ -1491,3 +1491,7 @@ pifu-mod/
 - 动手前先 `git pull --ff-only`；主 mod 见 `Appletrain/StarRail-Express-Further-modifications`，官方 SRE 见整合包 `mods\star_rail_express-*.jar`，对不上就先升级基线。
 - 每次交付：`commit` → 征得小鱼同意 → `push origin main` → `tag` → `push tag`；AI Agent 不得自行 push。
 - 规则全文见 `E:\yuanma\AGENTS.md` §10。
+
+### 2026-12-26 木言投稿与皮肤图标
+
+星夜球棒和苦力怕、乐魂、末影龙三款史诗玩偶使用按需模型及独立的 64×64 图标。女仆装沿用 PR #2 的背饰注册与裙摆动画，帽子资源只供兼容；樱花手枪采用花纹更清晰的本地图标。

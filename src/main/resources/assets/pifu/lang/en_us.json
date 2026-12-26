@@ -453,5 +453,7 @@
   "pifu.gun_sound.mode.0": "Sound: None",
   "pifu.gun_sound.mode.1": "Sound: Special",
   "pifu.gun_sound.mode.2": "Sound: Prototype",
-  "pifu.gun_sound.mode.tooltip": "Cycle RSH12 gunshot sound: None -> Special -> Prototype (saved automatically)"
+  "pifu.gun_sound.mode.tooltip": "Cycle RSH12 gunshot sound: None -> Special -> Prototype (saved automatically)",
+  "screen.sre.skins.bat.pifu_xingye.name": "Starry Night",
+  "screen.sre.skins.bat.pifu_xingye.desc": "Bat skin. Author: Muyan"
 }
