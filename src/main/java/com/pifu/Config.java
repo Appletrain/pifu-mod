@@ -139,6 +139,17 @@ public class Config {
    /** 枪械皮肤自定义音效总开关（可在皮肤背包衣柜内直接切换）。默认 true。 */
    public static boolean gunSounds = true;
 
+   /**
+    * RSH12 安魂左轮三态枪声模式：
+    * 0 = 无（不播放自定义枪声，使用原版枪声）；
+    * 1 = 特殊枪声（rsh12_shoot.ogg）；
+    * 2 = 原型枪声（rsh12_shoot_proto.ogg）。
+    */
+   public static int rsh12SoundMode = 1;
+
+   /** A-Y（pifu_ayy_deagle）自定义枪声开关。默认 true。 */
+   public static boolean ayyDeagleSoundEnabled = true;
+
 
 
    /** Hold a bone-driven (tacz) knife -> force the camera into true vanilla first person. */
@@ -305,6 +316,16 @@ public class Config {
                knifeSoundInspect = sounds.has("inspect") ? sounds.get("inspect").getAsBoolean() : knifeSoundInspect;
                knifeSoundSwing = sounds.has("swing") ? sounds.get("swing").getAsBoolean() : knifeSoundSwing;
                gunSounds = sounds.has("gunSounds") ? sounds.get("gunSounds").getAsBoolean() : gunSounds;
+               if (sounds.has("rsh12SoundMode")) {
+                  try {
+                     rsh12SoundMode = Math.floorMod(sounds.get("rsh12SoundMode").getAsInt(), 3);
+                  } catch (RuntimeException ignored) {
+                     rsh12SoundMode = 1;
+                  }
+               }
+               if (sounds.has("ayyDeagleSoundEnabled")) {
+                  ayyDeagleSoundEnabled = sounds.get("ayyDeagleSoundEnabled").getAsBoolean();
+               }
             }
 
             autoCratePool = root.has("autoCratePool") ? root.get("autoCratePool").getAsBoolean() : true;
@@ -372,6 +393,8 @@ public class Config {
       sounds.addProperty("inspect", knifeSoundInspect);
       sounds.addProperty("swing", knifeSoundSwing);
       sounds.addProperty("gunSounds", gunSounds);
+      sounds.addProperty("rsh12SoundMode", rsh12SoundMode);
+      sounds.addProperty("ayyDeagleSoundEnabled", ayyDeagleSoundEnabled);
       root.add("knifeSounds", sounds);
       root.addProperty("autoCratePool", autoCratePool);
       root.addProperty("redRosterEnabled", redRosterEnabled);

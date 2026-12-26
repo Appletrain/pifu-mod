@@ -67,7 +67,7 @@ import org.joml.Vector3f;
 public final class McsKnifeAssets {
     public static final List<String> ENTRY_PREFIXES =
             List.of("knife/pifu_mcs_", "knife/pifu_df_", "bat/pifu_hs_", "bat/pifu_df_",
-                    "revolver/pifu_yzm", "revolver/pifu_rsh12", "revolver/pifu_mcs_");
+                    "revolver/pifu_yzm", "revolver/pifu_rsh12", "revolver/pifu_ayy_deagle", "revolver/pifu_mcs_");
 
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(CubesItem.class, new CubesItem.Deserializer())

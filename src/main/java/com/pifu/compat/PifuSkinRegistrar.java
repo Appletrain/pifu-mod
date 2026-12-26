@@ -107,7 +107,9 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
             // 2026-10-30 妖梦图腾（背饰）
             "pifu_youmu_totem",
             // 2026-12-07 小花图腾（背饰，花花投稿）
-            "pifu_xiaohua_totem");
+            "pifu_xiaohua_totem",
+            // 2026-12-24 女仆装（动态猫耳及尾巴，自适应纤细/普通手臂，奶酪投稿）
+            "pifu_cat_maid_outfit");
 
     /** 官方 back 布局的模型目录（相对资源根）。 */
     public static final String BACK_MODELS_DIR = "assets/hats/models/item/skins/back";
@@ -187,7 +189,7 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
      * + {@code pifu_yzm}（YZM-64 骨骼枪皮，服主 2026-11-14 指定红皮）。
      */
     public static final List<String> RED_WEAPON_PREFIXES =
-            List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm", "pifu_sakura_", "pifu_rsh12");
+            List.of(MCS_WEAPON_PREFIX, "pifu_hs_", "pifu_yzm", "pifu_sakura_", "pifu_rsh12", "pifu_ayy_deagle");
     /** MCS 刀皮的品质档（红皮），以及它的名称渲染色（偏红，和默认蓝区分开）。 */
     public static final SkinQuality MCS_WEAPON_QUALITY = SkinQuality.RED;
     public static final int MCS_WEAPON_ACCENT_COLOR = 0xFFFF6A6A;
@@ -482,7 +484,8 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
                     totals.skipped++;
                 }
                 if ("revolver".equals(ref.type())
-                        && ("pifu_rsh12".equals(ref.id()) || ref.id().startsWith("pifu_yzm"))) {
+                        && ("pifu_rsh12".equals(ref.id()) || "pifu_ayy_deagle".equals(ref.id())
+                                || ref.id().startsWith("pifu_yzm"))) {
                     com.habitrain.lottery.api.skin.SkinSounds.register(ref.type(), ref.id());
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {
