@@ -455,5 +455,7 @@
   "pifu.gun_sound.mode.2": "枪声：原型枪声",
   "pifu.gun_sound.mode.tooltip": "点击循环切换 RSH12 枪声：无 → 特殊枪声 → 原型枪声（实时生效并保存到配置）",
   "screen.sre.skins.bat.pifu_xingye.name": "星夜",
-  "screen.sre.skins.bat.pifu_xingye.desc": "球棒皮肤，作者：木言"
+  "screen.sre.skins.bat.pifu_xingye.desc": "球棒皮肤，作者：木言",
+  "screen.sre.skins.knife.pifu_liuying.name": "流萤",
+  "screen.sre.skins.knife.pifu_liuying.desc": "刀类皮肤，作者：木言"
 }

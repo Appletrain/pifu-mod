@@ -455,5 +455,7 @@
   "pifu.gun_sound.mode.2": "Sound: Prototype",
   "pifu.gun_sound.mode.tooltip": "Cycle RSH12 gunshot sound: None -> Special -> Prototype (saved automatically)",
   "screen.sre.skins.bat.pifu_xingye.name": "Starry Night",
-  "screen.sre.skins.bat.pifu_xingye.desc": "Bat skin. Author: Muyan"
+  "screen.sre.skins.bat.pifu_xingye.desc": "Bat skin. Author: Muyan",
+  "screen.sre.skins.knife.pifu_liuying.name": "Firefly",
+  "screen.sre.skins.knife.pifu_liuying.desc": "Knife skin. Author: Muyan"
 }
