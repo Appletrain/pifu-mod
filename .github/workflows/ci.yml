@@ -1,4 +1,4 @@
-name: Private CI & Release (pifu)
+name: CI & Workspace Trigger (pifu)
 
 on:
   push:
@@ -6,19 +6,32 @@ on:
     tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
-  repository_dispatch:
-    types: [ "upstream-updated" ]
   workflow_dispatch:
-
-concurrency:
-  group: pifu-mod-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
+  trigger-workspace-build:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Request a full Appletrain release for this commit
+        env:
+          GH_TOKEN: ${{ secrets.APPLETRAIN_CI_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Configure APPLETRAIN_CI_TOKEN with Contents write access to Appletrain/appletrain-workspace."
+            exit 1
+          fi
+          gh api --method POST repos/Appletrain/appletrain-workspace/dispatches \
+            -f event_type=mod-updated -f 'client_payload[mod_id]=pifu-mod' \
+            -f "client_payload[repo]=$GITHUB_REPOSITORY" -f "client_payload[sha]=$GITHUB_SHA" \
+            -f "client_payload[ref]=$GITHUB_REF"
+
   build-and-release:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout pifu-mod
@@ -135,7 +148,7 @@ jobs:
           trigger_mod = os.environ.get("TRIGGER_MOD", "")
           trigger_sha = os.environ.get("TRIGGER_SHA", "")
           lines = [
-              "Automated private build for `pifu-mod`.",
+              "Automated build for `pifu-mod`.",
               "",
               f"- **Updated**: `{now}`",
               f"- **Commit**: `{os.environ.get('GITHUB_SHA', '')[:7]}`",
@@ -156,30 +169,7 @@ jobs:
           path: release-out/*
           retention-days: 30
 
-      - name: Force-update rolling release tag (latest-build)
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f latest-build
-          git push origin latest-build --force
-
-      - name: Auto-update Private GitHub Release (latest-build)
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: latest-build
-          name: "Latest Build (pifu)"
-          body_path: release-notes.md
-          draft: false
-          prerelease: true
-          make_latest: "false"
-          overwrite_files: true
-          files: |
-            release-out/*.jar
-            release-out/SHA256SUMS.txt
-
-      - name: Create or update Private GitHub Release (version tag)
+      - name: Create or update GitHub Release (version tag)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
