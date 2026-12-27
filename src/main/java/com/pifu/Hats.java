@@ -29,6 +29,7 @@ public class Hats implements ModInitializer {
    public void onInitialize() {
       Config.load();
       HatItemRegistry.register();
+      com.pifu.common.registry.PifuSounds.register();
       // 樱花手雷特效实体类型（2026-12-13）：服务端/客户端都要注册，纯视觉实体。
       com.pifu.common.entity.PifuEntityTypes.register();
       HatRarityLoader.load();
@@ -44,12 +45,15 @@ public class Hats implements ModInitializer {
          com.pifu.compat.BackSkinMigration.clear();
          CratePoolAutoConfig.resetForServerStop();
          com.pifu.placement.PlacementServer.resetForServerStop();
+         com.pifu.laowu.LaowuScarfEvents.resetForServerStop();
       });
       ServerLifecycleEvents.SERVER_STARTING.register(this::onServerStarting);
       // 自定义摆放的网络类型与服务端接收器（独立服务端及单人/局域网集成服务端均启用）
       com.pifu.placement.net.PlacementNet.registerPayloads();
       com.pifu.knife.net.RevolverShotNet.registerPayload();
       com.pifu.knife.RevolverShotEvents.register();
+      com.pifu.laowu.LaowuScarfHissNet.registerPayload();
+      com.pifu.laowu.LaowuScarfEvents.register();
       // 服务端配置（config/pifu-server.json，2026-11-20）：先加载一次，文件不存在就写默认值，
       // 这样服主开服后能直接看到要改哪个键。
       com.pifu.compat.ServerConfig.load();

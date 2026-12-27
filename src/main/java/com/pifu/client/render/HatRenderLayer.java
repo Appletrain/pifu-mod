@@ -127,6 +127,12 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
             source = "头盔槽";
          }
       }
+      if (hat.isEmpty() && entity == localViewer && isLocalEquippedLaowuScarf()) {
+         hat = laowuScarfPreviewStack();
+         if (!hat.isEmpty()) {
+            source = "衣柜状态";
+         }
+      }
       if (inWardrobePreview) {
          ItemStack previewed = com.pifu.client.compat.MainModPreview.previewedStack(entity);
          if (!previewed.isEmpty()) {
@@ -136,8 +142,9 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
       }
 
       // ---- 只画背饰，头饰/武器交给上游那条线 ---------------------------------
-      boolean bodyAnchor = !hat.isEmpty()
-              && HatAnchorHelper.BODY.equals(HatAnchorHelper.anchorFor(hat));
+      boolean laowuScarf = isLaowuScarf(hat);
+      boolean bodyAnchor = laowuScarf || (!hat.isEmpty()
+              && HatAnchorHelper.BODY.equals(HatAnchorHelper.anchorFor(hat)));
       HatRenderDiagnostics.noteResolution(source, hat, bodyAnchor);
       // 背饰跟随换皮/变形（方案 C）：非本人显示时，画目标玩家的背饰；目标没有就不画。
       // 只替换"要画哪件物品"，pose 与显示上下文一律不动 → 现有背饰位置不受影响。
@@ -152,9 +159,28 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
                return;
             }
             hat = followed;
+            laowuScarf = isLaowuScarf(hat);
          }
       }
       if (!bodyAnchor) {
+         return;
+      }
+
+      if (laowuScarf && this.getParentModel() instanceof net.minecraft.client.model.PlayerModel<?> playerModel) {
+         float phaseSeed = (entity.getUUID().hashCode() & 0xFFFF) * 0.001f;
+         float hissProgress = LaowuScarfAnimClient.getHissProgress(entity.getId());
+         LaowuScarfModel.renderAnimated(
+                 poseStack,
+                 buffer.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(LaowuScarfModel.TEXTURE)),
+                 light,
+                 OverlayTexture.NO_OVERLAY,
+                 playerModel,
+                 limbSwing,
+                 limbSwingAmount,
+                 ageInTicks,
+                 phaseSeed,
+                 hissProgress
+         );
          return;
       }
 
@@ -218,6 +244,51 @@ public class HatRenderLayer<T extends LivingEntity, M extends EntityModel<T>> ex
       }
       poseStack.scale(scale, scale, scale);
       poseStack.translate(0.0, yOffset, 0.0);
+   }
+
+   private static ItemStack laowuPreviewCache = ItemStack.EMPTY;
+
+   private static ItemStack laowuScarfPreviewStack() {
+      if (laowuPreviewCache.isEmpty()) {
+         try {
+            ItemStack preview = com.habitrain.lottery.api.skin.SkinItems.preview("hat/" + com.pifu.laowu.LaowuScarfEvents.HAT_ID);
+            if (preview != null && !preview.isEmpty()) {
+               laowuPreviewCache = preview;
+            }
+         } catch (Throwable ignored) {
+         }
+      }
+      return laowuPreviewCache;
+   }
+
+   private static boolean isLocalEquippedLaowuScarf() {
+      try {
+         var client = com.habitrain.lottery.api.skin.client.CustomSkinRenderPipeline.client();
+         for (var entry : client.entries()) {
+            if (entry.equipped() && "hat".equals(entry.type())
+                    && com.pifu.laowu.LaowuScarfEvents.HAT_ID.equals(entry.id())) {
+               return true;
+            }
+         }
+      } catch (Throwable ignored) {
+      }
+      return false;
+   }
+
+   private static boolean isLaowuScarf(ItemStack stack) {
+      if (stack == null || stack.isEmpty()) {
+         return false;
+      }
+      if (com.pifu.laowu.LaowuScarfEvents.HAT_ITEM_ID.equals(
+              net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()))) {
+         return true;
+      }
+      try {
+         String entry = com.habitrain.lottery.api.skin.SkinItems.entryOf(stack);
+         return ("hat/" + com.pifu.laowu.LaowuScarfEvents.HAT_ID).equals(entry);
+      } catch (Throwable ignored) {
+         return false;
+      }
    }
 
    /** 背饰找不到躯干部件时只记一次，避免刷屏。 */

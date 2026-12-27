@@ -884,5 +884,10 @@
   "item.hats.pifu_lehun_doll": "乐魂玩偶（作者 木言）",
   "screen.sre.skins.hat.pifu_lehun_doll.name": "乐魂玩偶（作者 木言）",
   "item.hats.pifu_ender_dragon_doll": "末影龙玩偶（作者 木言）",
-  "screen.sre.skins.hat.pifu_ender_dragon_doll.name": "末影龙玩偶（作者 木言）"
+  "screen.sre.skins.hat.pifu_ender_dragon_doll.name": "末影龙玩偶（作者 木言）",
+  "item.hats.pifu_laowu_scarf": "老吴围巾",
+  "screen.sre.skins.hat.pifu_laowu_scarf.name": "老吴围巾",
+  "screen.sre.skins.hat.pifu_laowu_scarf.desc": "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪",
+  "skin.habitrain_lottery.hat.pifu_laowu_scarf": "老吴围巾",
+  "skin.habitrain_lottery.hat.pifu_laowu_scarf.desc": "受到原版伤害时会哈气，造成击杀时会向击杀者老吴，自己死亡时也会向自己老吴。作者：奶酪"
 }
