@@ -198,5 +198,29 @@
         "stream": false
       }
     ]
+  },
+  "laowu_scarf/hiss_1": {
+    "sounds": [
+      {
+        "name": "pifu:laowu_scarf/laowu_hiss_1",
+        "stream": false
+      }
+    ]
+  },
+  "laowu_scarf/hiss_2": {
+    "sounds": [
+      {
+        "name": "pifu:laowu_scarf/laowu_hiss_2",
+        "stream": false
+      }
+    ]
+  },
+  "laowu_scarf/hurt": {
+    "sounds": [
+      {
+        "name": "pifu:laowu_scarf/laowu_hurt",
+        "stream": false
+      }
+    ]
   }
 }

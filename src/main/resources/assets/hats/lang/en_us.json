@@ -884,5 +884,10 @@
   "item.hats.pifu_lehun_doll": "Lehun Doll (by Muyan)",
   "screen.sre.skins.hat.pifu_lehun_doll.name": "Lehun Doll (by Muyan)",
   "item.hats.pifu_ender_dragon_doll": "Ender Dragon Doll (by Muyan)",
-  "screen.sre.skins.hat.pifu_ender_dragon_doll.name": "Ender Dragon Doll (by Muyan)"
+  "screen.sre.skins.hat.pifu_ender_dragon_doll.name": "Ender Dragon Doll (by Muyan)",
+  "item.hats.pifu_laowu_scarf": "Laowu Scarf",
+  "screen.sre.skins.hat.pifu_laowu_scarf.name": "Laowu Scarf",
+  "screen.sre.skins.hat.pifu_laowu_scarf.desc": "Hisses on vanilla damage; plays Laowu to the victim on kill or to the wearer on death (Author: Cheese)",
+  "skin.habitrain_lottery.hat.pifu_laowu_scarf": "Laowu Scarf",
+  "skin.habitrain_lottery.hat.pifu_laowu_scarf.desc": "Hisses on vanilla damage; plays Laowu to the victim on kill or to the wearer on death (Author: Cheese)"
 }
