@@ -788,7 +788,11 @@ public final class McsKnifeAssets {
             if (this.isBat()) {
                 return null;
             }
-            return this.clipForm("melee_3", angel);
+            // 左轮「开火」：早期移植的皮肤（Rsh12 / A-Y / YZM-64）把射击段命名为 melee_3，
+            // 而 TaCZ 标准动画名是 shoot（紫晶银纹 Python V2 就是 shoot）。两者都认，
+            // 避免新皮肤的第一人称开火后坐与第三人称机械动作静默丢失。
+            ObjectAnimation recoil = this.clipForm("melee_3", angel);
+            return recoil != null ? recoil : this.clipForm("shoot", angel);
         }
 
         public ObjectAnimation clipReload(boolean angel) {

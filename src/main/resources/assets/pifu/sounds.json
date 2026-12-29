@@ -222,5 +222,149 @@
         "stream": false
       }
     ]
+  },
+  "violet_silver_r46/draw": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/draw",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_catch": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_catch",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_close": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_close",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_empty": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_empty",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_flip": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_flip",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_grip": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_grip",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_open": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_open",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_roll": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_roll",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_sweep": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_sweep",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/inspect_turn": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/inspect_turn",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload_close": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload_close",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload_eject": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload_eject",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload_feed": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload_feed",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload_open": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload_open",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/reload_seat": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/reload_seat",
+        "stream": false
+      }
+    ]
+  },
+  "violet_silver_r46/shoot": {
+    "sounds": [
+      {
+        "name": "pifu:violet_silver_r46/shoot",
+        "stream": false
+      }
+    ]
   }
 }

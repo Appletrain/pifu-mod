@@ -485,7 +485,8 @@ public final class PifuSkinRegistrar implements SkinRegistrar {
                 }
                 if ("revolver".equals(ref.type())
                         && ("pifu_rsh12".equals(ref.id()) || "pifu_ayy_deagle".equals(ref.id())
-                                || ref.id().startsWith("pifu_yzm"))) {
+                                || ref.id().startsWith("pifu_yzm")
+                                || "pifu_mcs_violet_silver_r46".equals(ref.id()))) {
                     com.habitrain.lottery.api.skin.SkinSounds.register(ref.type(), ref.id());
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {

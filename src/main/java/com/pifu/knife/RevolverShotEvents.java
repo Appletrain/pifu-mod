@@ -13,10 +13,12 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/** 服务端枪击事件把 Rsh12 / A-Y 等骨骼左轮的动画与专属枪声同步给附近客户端。 */
+/** 服务端枪击事件把 Rsh12 / A-Y / 紫晶银纹 R46 等骨骼左轮的动画与专属枪声同步给附近客户端。 */
 public final class RevolverShotEvents {
     private static final String RSH12_ENTRY = "revolver/pifu_rsh12";
     private static final String AYY_DEAGLE_ENTRY = "revolver/pifu_ayy_deagle";
+    /** 紫晶银纹·玩家右手 R46：第三人称射击/换弹需要服务端广播开火事件。 */
+    private static final String VIOLET_SILVER_PREFIX = "revolver/pifu_mcs_violet_silver";
     private static final long MAX_TRACK_AGE_TICKS = 200L;
     private static final Map<GunFireContext, Long> CUSTOM_SOUND_SHOTS = new HashMap<>();
 
@@ -66,7 +68,8 @@ public final class RevolverShotEvents {
             return false;
         }
         String entry = SkinItems.entryOf(context.weaponStack());
-        return RSH12_ENTRY.equals(entry) || AYY_DEAGLE_ENTRY.equals(entry);
+        return RSH12_ENTRY.equals(entry) || AYY_DEAGLE_ENTRY.equals(entry)
+                || (entry != null && entry.startsWith(VIOLET_SILVER_PREFIX));
     }
 
     private static boolean customSoundEnabled(GunFireContext context) {

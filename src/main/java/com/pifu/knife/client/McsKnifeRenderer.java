@@ -115,7 +115,8 @@ public final class McsKnifeRenderer {
                     || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
             RevolverThirdPersonPose.WorldAnim tpAnim = (thirdPersonHand && animator != null
                     && "revolver".equals(entry.type())
-                    && ("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id())))
+                    && ("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id())
+                            || entry.id().startsWith("pifu_mcs_violet_silver")))
                     ? RevolverThirdPersonPose.worldAnim(animator, entry)
                     : null;
             if (tpAnim != null && tpAnim.clip() != null && !tpAnim.isDraw()) {
@@ -440,6 +441,7 @@ public final class McsKnifeRenderer {
         Clipboard main = pickMainClip(entry, holder, partialTick);
         ObjectAnimation mainClip = main == null ? null : main.animation();
         ObjectAnimation base = entry.clipForm("static_idle", track.angelForm);
+        float baseSeconds = baseTime(holder, partialTick, base);
         ObjectAnimation move = pickMoveClip(entry, holder, partialTick, mainClip != null);
         float moveTime = moveTime(holder, partialTick, move);
         if (track.lastModel != model) {
@@ -453,12 +455,12 @@ public final class McsKnifeRenderer {
             track.lastClip = mainClip;
         } else if (track.lastClip != mainClip || (mainClip == null && track.lastMove != move)) {
             // 换主轨动作或移动状态切换：用"上一帧的合成结果"当过渡起点（基础层 + 移动层 + 旧主轨）。
-            model.applyLayers(base, 0.0f, track.lastMove, track.lastMoveTime, track.lastClip, track.lastMainTime);
+            model.applyLayers(base, baseSeconds, track.lastMove, track.lastMoveTime, track.lastClip, track.lastMainTime);
             track.blendFrom = model.capturePose();
             track.blendStartNanos = System.nanoTime();
             track.lastClip = mainClip;
         }
-        model.applyLayers(base, 0.0f, move, moveTime, mainClip, main == null ? 0.0f : main.seconds());
+        model.applyLayers(base, baseSeconds, move, moveTime, mainClip, main == null ? 0.0f : main.seconds());
         track.lastMove = move;
         track.lastMoveTime = moveTime;
         track.lastMainTime = main == null ? 0.0f : main.seconds();
@@ -471,6 +473,26 @@ public final class McsKnifeRenderer {
             }
         }
         playClipSounds(holder, track, entry, mainClip, main == null ? 0.0f : main.seconds());
+    }
+
+    /**
+     * 第一人称基础层 {@code static_idle} 的播放时间。
+     *
+     * <p>r42 起作者把待机呼吸摆动放进了 6.6 秒循环的 {@code static_idle}（此前各皮肤的该轨
+     * 都是恒定姿态，固定采样 0 秒看不出区别）。按玩家 tick + partialTick 推进，并在
+     * double 精度下先对时长取模，避免长时间游玩后 float 秒数过大导致循环抖动；非循环轨
+     * 仍交给 {@link McsKnifeModel#clipTime} 钳制末帧。</p>
+     */
+    private static float baseTime(LivingEntity holder, float partialTick, ObjectAnimation base) {
+        if (holder == null || base == null) {
+            return 0.0f;
+        }
+        double seconds = (holder.tickCount + (double) partialTick) / 20.0;
+        float length = base.getMaxEndTimeS();
+        if (length > 0.0f && base.playType == ObjectAnimation.PlayType.LOOP) {
+            return (float)(seconds % length);
+        }
+        return (float)seconds;
     }
 
     /** 音效播放距离（格）。和 TaCZ 的 {@code DEFAULT_GUN_OTHER_SOUND_DISTANCE} 同一个量级。 */
@@ -521,8 +543,10 @@ public final class McsKnifeRenderer {
             return false;
         }
         if (entry != null && "revolver".equals(entry.type())) {
-            // Rsh12 / A-Y 开火声由服务端确认枪击后统一广播，避免客户端按键预测与服务端拦截重复发声。
-            if (("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id()))
+            // Rsh12 / A-Y / 紫晶银纹·玩家右手 R46 的开火声由服务端确认枪击后统一广播
+            // （或由广播下发的枪声事件播放），避免客户端按键预测、第一人称动画音轨与服务端拦截重复发声。
+            if (("pifu_rsh12".equals(entry.id()) || "pifu_ayy_deagle".equals(entry.id())
+                    || "pifu_mcs_violet_silver_r46".equals(entry.id()))
                     && (clipName.startsWith("melee") || clipName.startsWith("shoot"))) {
                 return false;
             }

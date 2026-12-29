@@ -43,6 +43,11 @@ public class Animations {
             SoundEffectKeyframes soundEffectKeyframes;
             ObjectAnimation animation = new ObjectAnimation(animationEntry.getKey());
             BedrockAnimation bedrockAnimation = animationEntry.getValue();
+            // Bedrock 导出的 loop 字段必须写进 playType；否则 clipTime() 的 LOOP 分支永远不成立，
+            // 作者放在 static_idle 里的待机摆动会被当成一次性片段，播一遍就停在末帧（r42 起出现）。
+            if (bedrockAnimation.isLoop()) {
+                animation.playType = ObjectAnimation.PlayType.LOOP;
+            }
             if (bedrockAnimation.getBones() != null) {
                 for (Map.Entry<String, AnimationBone> boneEntry : bedrockAnimation.getBones().entrySet()) {
                     AnimationBone bone = boneEntry.getValue();
@@ -252,4 +257,3 @@ public class Animations {
         array[offset + 2] = vector3f.z();
     }
 }
-

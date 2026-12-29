@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 
-/** 接收服务端权威枪击状态，驱动本机可见的第三人称动作和自定义枪声（支持 Rsh12 三态枪声与 A-Y 沙鹰）。 */
+/** 接收服务端权威枪击状态，驱动本机可见的第三人称动作和自定义枪声（支持 Rsh12 三态枪声、A-Y 沙鹰与紫晶银纹 R46）。 */
 public final class RevolverShotNetClient {
     private static final ResourceLocation RSH12_SHOT =
             ResourceLocation.fromNamespaceAndPath("pifu", "rsh12/rsh12_shoot");
@@ -17,6 +17,9 @@ public final class RevolverShotNetClient {
             ResourceLocation.fromNamespaceAndPath("pifu", "rsh12/rsh12_shoot_proto");
     private static final ResourceLocation AYY_DEAGLE_SHOT =
             ResourceLocation.fromNamespaceAndPath("pifu", "ayy_deagle/deagle_fire");
+    /** 紫晶银纹·玩家右手 R46 的独立 shoot 音效（换弹时额外渲染真实左手）。 */
+    private static final ResourceLocation VIOLET_SILVER_R46_SHOT =
+            ResourceLocation.fromNamespaceAndPath("pifu", "violet_silver_r46/shoot");
 
     private RevolverShotNetClient() {
     }
@@ -52,6 +55,9 @@ public final class RevolverShotNetClient {
     private static ResourceLocation resolveShotSound(String skinId) {
         if ("pifu_ayy_deagle".equals(skinId)) {
             return AYY_DEAGLE_SHOT;
+        }
+        if ("pifu_mcs_violet_silver_r46".equals(skinId)) {
+            return VIOLET_SILVER_R46_SHOT;
         }
         int mode = Math.floorMod(Config.rsh12SoundMode, 3);
         if (mode == 0) {
