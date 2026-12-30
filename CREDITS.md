@@ -8,6 +8,7 @@
 - 移植与适配：pifu 项目
 
 ## 武器皮肤
+- R46 左轮皮肤「紫晶银纹」（Violet Silver）—— 作者黑猫娘
 - Efikt 投稿的武器皮肤 —— 原作者 Efikt（已授权本项目使用）
 - CS2 / TACZ 相关皮肤（`src/main/resources/assets/pifu/tacz/**`）—— 版权归 Valve 及各皮肤原作者；皮肤作者已同意用于本项目
 
