@@ -4,6 +4,7 @@
 - pifu 项目作者与贡献者（MIT）
 
 ## 帽子
+- 龙角系列（碧青、翡绿、寒华、墨岩、霜云、玄辉）作者为遥和长青
 - Astryxion's Hats —— 原作者 Astryxion
 - 移植与适配：pifu 项目
 
